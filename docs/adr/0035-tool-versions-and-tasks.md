@@ -30,7 +30,7 @@ pnpm = "10.20.0"
 uv = "0.9.5"
 lefthook = "2.0.2"
 # The scanners of ADR-0078 run as pinned binaries and are pinned here too, at the
-# versions current when the project is built: gitleaks, osv-scanner, zizmor,
+# versions current when the project is built: betterleaks (ADR-0092), osv-scanner, zizmor,
 # squawk, trivy.
 
 [env]

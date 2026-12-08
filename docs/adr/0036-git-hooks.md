@@ -80,7 +80,7 @@ pre-commit:
       run: pnpm biome check --write {staged_files}
       stage_fixed: true
     secrets:
-      run: mise exec -- betterleaks git --pre-commit --staged --redact --no-banner   # ADR-0078, ADR-0092
+      run: mise exec -- betterleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow   # ADR-0078, ADR-0092
 pre-push:
   parallel: true
   commands:
