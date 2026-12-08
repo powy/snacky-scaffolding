@@ -19,7 +19,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run test` | Backend tests (local disk storage, no S3 emulator) |
 | `mise run test:storage` | S3 contract tests against the emulator (ADR-0057) |
 | `mise run test:web` | Frontend tests |
-| `mise run test:unit` | Backend unit tests only: no database or service |
+| `mise run test:unit` | Unit tests only, backend and `scripts/`: no database or service |
 | `mise run e2e` | End-to-end tests |
 | `mise run lint` / `mise run typecheck` | Linters / type checks, as CI runs them |
 | `mise run db:revision -- -m "<message>"` | Create a migration in the application's series; never call `alembic revision` directly (ADR-0011) |
@@ -49,6 +49,7 @@ Commits inside a branch may hold failing tests. Before proposing a pull request,
 
 - `backend/src/app/`: three levels, each using only the ones below it (ADR-0003). `core/`: infrastructure, no business table. `platform/<name>/`: shared capabilities (organizations, accounts, audit, files, tasks), used only through their `api.py`. `features/<feature>/`: one folder per business feature (router, service, models, schemas); a feature never imports another feature, and cross-feature flows go in `workflows/`.
 - `packages/auth/`: the authentication package, versioned separately, with its own security tests (ADR-0046). Change it only for authentication work.
+- `scripts/`: the repository's own checks and the tests of its tool configuration, a small Python project of its own. `ruff.toml` at the root holds the lint and format rules of every Python file (ADR-0013); `scripts/tests/test_lint_rules.py` holds one deliberate fault per rule: a new rule comes with its fault. Each Python project has its own `.python-version`, all equal (ADR-0012).
 - `frontend/src/features/<feature>/`, `frontend/src/routes/`; the generated client in `frontend/src/lib/api/` is never edited by hand.
 - `CONTRIBUTING.md`: branches, pull requests, and the formats of specs, reports and decisions; read it before opening a pull request. `docs/conventions.md`: coding conventions; read it before writing code. `docs/architecture.md`: the levels and their boundaries. `docs/specs/<CODE>-<slug>.md`: optional feature specs, from `docs/specs/_template.md`.
 - `docs/adr/README.md`: index of every technical decision. `docs/default-content.md`: what the product ships by default (pages, flows, legal pages). `docs/glossary.md`: one name per concept; use its names in code, API, interface and docs, and add a new concept there first (ADR-0090). A person's registration is an *account*, never a *user*; write US English.
