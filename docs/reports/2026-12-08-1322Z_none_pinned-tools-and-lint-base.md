@@ -40,7 +40,7 @@ The repository held documents only. This pull request adds the first tools: uv p
 
 ## Open points
 
-- **The refusal has not been seen on Windows yet.** The tests check the content of `run_windows`, not its behavior under `cmd`. The workflow `windows-setup-refusal.yml` shows it on a Windows runner, and can only be started once it is on `main`: the link to its run goes in a follow-up.
+- **The refusal was seen on Windows after the merge**: [run 48100631106](https://github.com/powy/snacky-scaffolding/actions/runs/48100631106) on a `windows-latest` runner. mise downloaded uv 0.13.13, the five lines were printed on standard output, the task failed, and no dependency was installed.
 - **No CI job runs `lint`, `typecheck` or `test:unit` yet**, and no hook either: the new rules are enforced by nobody until those arrive. zizmor has not checked the new workflow.
 - ADR-0036's hook sample runs `uv run ruff` from `backend/` and `packages/auth/`, which supposes a Ruff installed in each project. To settle with the hooks.
 - Three points need a change to the approved tests: a fault for `W`, `UP` and `B`; the limit cases of complexity 10 and five arguments (today a lower limit would pass); `!` in the list of characters `cmd` interprets.

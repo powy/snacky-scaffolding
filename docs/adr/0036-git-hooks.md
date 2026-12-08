@@ -61,23 +61,18 @@ Server-side hooks (`pre-receive`, `update`) run on the Git server; GitHub does n
 - **Agents and people.** Git hooks apply to both; no separate agent hook is configured.
 - **Setup.** `mise run setup` (ADR-0035) installs tools, dependencies and hooks in one command, so no one forgets the hooks.
 - **Platforms.** lefthook is a single binary on Linux, WSL 2 and macOS (ADR-0088).
-- **Hooks call the pinned tools directly**, not mise tasks: `uv run` and `pnpm` for the linters, `mise exec` for Gitleaks, each on the staged files only. A mise task runs on the whole project and would not stay within seconds; the versions are the same pinned ones (ADR-0035). Secrets are checked on every commit (ADR-0078).
-- **Partially staged files.** When a file has both staged and unstaged changes, auto-fixing and re-staging must not pull the unstaged changes into the commit. This behavior is tested on the chosen lefthook version before relying on `stage_fixed`.
+- **Hooks call the pinned tools directly**, not mise tasks: `uv run` and `pnpm` for the linters, `mise exec` for the secret scanner (ADR-0092), each on the staged files only. A mise task runs on the whole project and would not stay within seconds; the versions are the same pinned ones (ADR-0035). Secrets are checked on every commit (ADR-0078).
+- **Partially staged files.** When a file has both staged and unstaged changes, auto-fixing and re-staging must not pull the unstaged changes into the commit. This behavior is tested on the chosen lefthook version before relying on `stage_fixed`: `scripts/tests/test_git_hooks.py` keeps that test, so a lefthook upgrade runs it again.
 
 ```yaml
 # root: each command runs inside its project; {staged_files} are relative to it
 pre-commit:
   parallel: true
   commands:
-    python-backend:
-      root: "backend/"
+    python:
+      # one Ruff for the repository, installed in scripts/, with the root ruff.toml (ADR-0013)
       glob: "*.py"
-      run: uv run ruff check --fix {staged_files} && uv run ruff format {staged_files}
-      stage_fixed: true
-    python-auth:
-      root: "packages/auth/"
-      glob: "*.py"
-      run: uv run ruff check --fix {staged_files} && uv run ruff format {staged_files}
+      run: uv run --locked --project scripts ruff check --fix {staged_files} && uv run --locked --project scripts ruff format {staged_files}
       stage_fixed: true
     frontend:
       root: "frontend/"
@@ -85,7 +80,7 @@ pre-commit:
       run: pnpm biome check --write {staged_files}
       stage_fixed: true
     secrets:
-      run: mise exec -- gitleaks git --pre-commit --staged --redact --no-banner   # ADR-0078
+      run: mise exec -- betterleaks git --pre-commit --staged --redact --no-banner   # ADR-0078, ADR-0092
 pre-push:
   parallel: true
   commands:
