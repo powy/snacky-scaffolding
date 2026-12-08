@@ -29,6 +29,11 @@ CLEAN_SOURCE = "def double(number: int) -> int:\n    return number * 2\n"
 FIXABLE_SOURCE = "import sys\nimport os\n\nNAMES = [os.name,sys.platform]\n"
 FIXED_SOURCE = "import os\nimport sys\n\nNAMES = [os.name, sys.platform]\n"
 EXAMPLE_FILE = "scripts/src/repo_checks/example.py"
+# Fake, never a real credential: it only has the form of a GitHub token. Written in parts,
+# so that this file itself holds nothing a scanner reports.
+SCANNER_BAIT_START = "R8kqZ3vN1xW5tY7uB2"
+SCANNER_BAIT_END = "mC4dF6gH9jL0pQsEaX"
+SCANNER_BAIT = "ghp_" + SCANNER_BAIT_START + SCANNER_BAIT_END
 
 
 @dataclass(frozen=True)
@@ -94,9 +99,14 @@ def repository(repository_root: Path, tmp_path: Path) -> TemporaryRepository:
     (folder / "scripts" / "tests" / "test_example.py").write_text(
         "def test_two_is_positive() -> None:\n    assert 2 > 0\n", encoding="utf-8"
     )
+    # The developer's environment, so mise and uv find their tools and caches where they
+    # are, minus what points at the environment these tests run in: uv builds the
+    # temporary repository its own, and must not re-install the package into ours.
     environment = {
-        "PATH": os.environ["PATH"],
-        "HOME": str(tmp_path / "home"),
+        name: value
+        for name, value in os.environ.items()
+        if name not in {"VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT"}
+    } | {
         # The developer's own git configuration must not change what the hooks do.
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_SYSTEM": os.devnull,
@@ -106,15 +116,7 @@ def repository(repository_root: Path, tmp_path: Path) -> TemporaryRepository:
         "GIT_COMMITTER_EMAIL": "ada@example.org",
         # mise refuses a configuration file it was not told to trust.
         "MISE_TRUSTED_CONFIG_PATHS": str(folder),
-        "MISE_DATA_DIR": os.environ.get("MISE_DATA_DIR", str(Path.home() / ".local/share/mise")),
-        # uv builds the temporary repository its own environment, from its cache: sharing
-        # the one these tests run in would re-install the package from the temporary folder.
-        "UV_CACHE_DIR": os.environ.get("UV_CACHE_DIR", str(Path.home() / ".cache/uv")),
-        "UV_PYTHON_INSTALL_DIR": os.environ.get(
-            "UV_PYTHON_INSTALL_DIR", str(Path.home() / ".local/share/uv/python")
-        ),
     }
-    (tmp_path / "home").mkdir()
     repository = TemporaryRepository(folder, environment)
     repository.succeed("git", "init", "--initial-branch", "main")
     repository.succeed("lefthook", "install")
@@ -181,16 +183,27 @@ def test_a_revert_keeps_the_message_git_writes(repository: TemporaryRepository) 
 def test_a_staged_secret_stops_the_commit_and_is_not_printed(
     repository: TemporaryRepository,
 ) -> None:
-    # Written in two parts, so that this file itself holds nothing a scanner reports.
-    secret = "ghp_" + "R8kqZ3vN1xW5tY7uB2mC4dF6gH9jL0pQsEaX"
-    repository.write("settings.txt", f"github_token = {secret}\n")
+    repository.write("settings.txt", f"github_token = {SCANNER_BAIT}\n")
     repository.succeed("git", "add", "settings.txt")
 
     outcome = repository.git("commit", "--message", MESSAGE)
 
     assert outcome.exit_code != 0
-    assert "leak" in outcome.output.lower()
-    assert secret not in outcome.output
+    assert "leaks found: 1" in outcome.output
+    assert SCANNER_BAIT_START not in outcome.output
+    assert SCANNER_BAIT_END not in outcome.output
+    assert repository.commit_count() == 1
+
+
+def test_an_inline_allow_comment_does_not_hide_a_secret(repository: TemporaryRepository) -> None:
+    # ADR-0092: an exception has a reason and a date, in the ignore file; a comment has neither.
+    repository.write("settings.txt", f"github_token = {SCANNER_BAIT}  # gitleaks:allow\n")
+    repository.succeed("git", "add", "settings.txt")
+
+    outcome = repository.git("commit", "--message", MESSAGE)
+
+    assert outcome.exit_code != 0
+    assert "leaks found: 1" in outcome.output
     assert repository.commit_count() == 1
 
 

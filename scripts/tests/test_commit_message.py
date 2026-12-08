@@ -8,6 +8,14 @@ import pytest
 from repo_checks.commit_message import problems_in_commit_message
 
 BODY = "\n\nTwo concurrent requests could consume the same token.\n"
+# What `git commit -v` adds under the message; Git records none of it.
+DIFF_OF_VERBOSE_COMMIT = (
+    "# ------------------------ >8 ------------------------\n"
+    "# Do not modify or remove the line above.\n"
+    "# Everything below it will be ignored.\n"
+    "diff --git a/notes.txt b/notes.txt\n"
+    "+Co-Authored-By: Claude <noreply@anthropic.com>\n"
+)
 
 
 @pytest.mark.parametrize(
@@ -30,6 +38,15 @@ BODY = "\n\nTwo concurrent requests could consume the same token.\n"
             id="Git's comment lines after the body",
         ),
         pytest.param("fix(tests): fix tests that depended on the clock" + BODY, id="says what"),
+        pytest.param(
+            "# This is a combination of 2 commits.\n# This is the 1st commit message:\n\n"
+            "fix(auth): prevent concurrent refresh token reuse" + BODY,
+            id="comment and blank lines before the title, as in a squash",
+        ),
+        pytest.param(
+            "fix(auth): prevent concurrent refresh token reuse" + BODY + DIFF_OF_VERBOSE_COMMIT,
+            id="the diff of `git commit -v`, holding attribution text",
+        ),
     ],
 )
 def test_a_message_with_a_conventional_title_and_a_body_passes(message: str) -> None:
@@ -47,6 +64,8 @@ def test_a_message_with_a_conventional_title_and_a_body_passes(message: str) -> 
         pytest.param("fix(auth):prevent token reuse", id="no space after the colon"),
         pytest.param("fix(auth): ", id="nothing after the colon"),
         pytest.param("fix(): prevent token reuse", id="empty scope"),
+        pytest.param("fixup! fix(auth): prevent token reuse", id="fixup commit"),
+        pytest.param("Merge the two settings loaders", id="hand-written title starting with Merge"),
     ],
 )
 def test_a_title_that_is_not_conventional_is_refused(title: str) -> None:
@@ -88,6 +107,10 @@ def test_a_generic_title_is_refused(summary: str) -> None:
         pytest.param(
             "fix(auth): prevent token reuse\n\n# Please enter the commit message.\n",
             id="Git's comment lines only",
+        ),
+        pytest.param(
+            "fix(auth): prevent token reuse\n" + DIFF_OF_VERBOSE_COMMIT,
+            id="only the diff of `git commit -v`",
         ),
     ],
 )
@@ -158,6 +181,11 @@ def test_every_broken_rule_is_reported_at_once() -> None:
             'Revert "fix(auth): prevent concurrent refresh token reuse"\n\n'
             "This reverts commit 5ebb4a91041c88b291ff087881cc91146ba9887d.\n",
             id="revert",
+        ),
+        pytest.param(
+            'Reapply "fix(auth): prevent concurrent refresh token reuse"\n\n'
+            "This reverts commit 363b319f0a2d4c1e8b7a6f5d4c3b2a1908f7e6d5.\n",
+            id="revert of a revert",
         ),
     ],
 )
