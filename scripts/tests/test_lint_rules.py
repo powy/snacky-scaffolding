@@ -3,7 +3,9 @@
 Each case is a small piece of code holding one deliberate fault, linted as if it were a
 file of the repository; the test names the rule codes Ruff must report on it, and no other.
 A rule that stops reporting (removed from the selection, renamed by an upgrade, ignored
-for a path by mistake) fails here.
+for a path by mistake) fails here. The base families have one fault each too, and code
+exactly at the complexity and argument limits must report nothing: moving a limit either
+way fails here.
 """
 
 import json
@@ -129,7 +131,7 @@ FAULTY_CODE = [
         "def add(first: int, second: int, third: int, fourth: int, fifth: int, sixth: int) -> int:\n"
         "    return first + second + third + fourth + fifth + sixth\n",
         {"PLR0913"},
-        id="argument count (ADR-0047)",
+        id="argument count of 6 (ADR-0047)",
     ),
     pytest.param(
         "import os\nimport json\n\nSEPARATOR = os.sep\nDECODER = json.JSONDecoder\n",
