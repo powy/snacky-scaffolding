@@ -11,3 +11,28 @@ run = [
   "mise install",
   "uv sync --locked --project scripts",
 ]
+# Native Windows is refused (ADR-0088): there, mise runs these lines instead of `run`.
+# They go through `cmd`, so the message holds none of the characters it interprets.
+run_windows = [
+  'echo This project does not run on native Windows.',
+  'echo Clone it inside a WSL 2 distribution, not under C:\, and run every command there.',
+  'echo Why: the async mode of the database driver, psycopg, cannot use the default event loop of native Windows and fails at the first query;',
+  'echo the containers run in WSL 2 anyway; and CI tests Linux only, so a native Windows setup would break without anyone noticing.',
+  'echo Details: docs/adr/0088-development-platforms.md',
+  'exit 1',
+]
+
+[tasks.lint]
+description = "Lint every Python file and check its format"
+run = [
+  "uv run --locked --project scripts ruff check .",
+  "uv run --locked --project scripts ruff format --check .",
+]
+
+[tasks.typecheck]
+description = "Check the types"
+run = "uv run --locked --directory scripts mypy"
+
+[tasks."test:unit"]
+description = "Run the tests that need no database or service"
+run = "uv run --locked --directory scripts pytest"
