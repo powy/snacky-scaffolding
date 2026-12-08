@@ -18,7 +18,7 @@
 - **Version manager.** Like nvm or pyenv, but for many tools at once. Versions are declared in `mise.toml` at the repository root; when a terminal enters the folder, mise puts those exact versions on the PATH.
 - **Task runner.** Tasks are declared in the same file and run with `mise run <task>`; they can depend on each other.
 - **Daily use.** After cloning: `mise run setup` (installs every pinned tool, then dependencies, services, migrations and seed data), then `mise run dev`, `mise run test`, `mise run e2e`. CI uses the same commands.
-- **Split with uv.** mise pins Node, pnpm and uv; uv installs the Python version pinned exactly in `.python-version` (the `requires-python` range in `pyproject.toml` only states compatibility), so Python versions are not managed twice. Every tool version is exact, never a range or `latest`, and CI installs from frozen lockfiles (`uv sync --frozen`, `pnpm install --frozen-lockfile`). The dev task starts the services, waits for their health checks, then runs the API, the worker and the frontend in parallel. The worker (ADR-0052) is part of the default command: without it, queued emails are never sent and nothing reports an error, so a fresh clone would show a healthy application whose verification email never arrives. The setup task goes as far as a working account: it installs, starts the services, migrates the database and seeds the demo data (Default Content, C10).
+- **Split with uv.** mise pins Node, pnpm and uv; uv installs the Python version pinned exactly in `.python-version` (the `requires-python` range in `pyproject.toml` only states compatibility), so Python versions are not managed twice. Every tool version is exact, never a range or `latest`, and CI installs from frozen lockfiles (`uv sync --locked`, `pnpm install --frozen-lockfile`): both fail when the lockfile no longer matches the project, instead of updating it. The dev task starts the services, waits for their health checks, then runs the API, the worker and the frontend in parallel. The worker (ADR-0052) is part of the default command: without it, queued emails are never sent and nothing reports an error, so a fresh clone would show a healthy application whose verification email never arrives. The setup task goes as far as a working account: it installs, starts the services, migrates the database and seeds the demo data (Default Content, C10).
 - **Nothing environment-specific is hard-coded.** Ports (API, frontend, PostgreSQL, test database, Mailpit, S3 emulator), the Docker Compose project name (`COMPOSE_PROJECT_NAME`), database names and the local storage folder are read from configuration, each with a default in `.env.example`; `docker-compose.yml` uses `${VAR:-default}`, and Vite and the Python settings read the same variables. Without any change, behavior is identical; with a local `.env`, several copies of a repository, or several projects derived from this foundation, run side by side on one machine without sharing ports, containers, databases or files. How a developer assigns values per copy is a working method, outside the foundation.
 - **Container engine.** Services run with Docker Engine, the same engine as in CI (ADR-0086); tasks call `docker compose`.
 
@@ -39,14 +39,19 @@ COMPOSE_FILE = "infra/docker-compose.yml"
 [tasks.setup]
 description = "Install dependencies and git hooks, start services, migrate, seed"
 run = [
-  "scripts/check-platform.sh",   # refuses native Windows (ADR-0088)
   "mise install",
-  "uv sync --frozen --directory backend",
+  "uv sync --locked --directory backend",
   "pnpm install --frozen-lockfile --dir frontend",
   "lefthook install",
   "mise run services:dev",
   "mise run migrate",
   "mise run seed",
+]
+# On native Windows, mise runs this instead of `run`: the refusal of ADR-0088
+# (message shortened here; `mise.toml` holds the full one)
+run_windows = [
+  "echo This project does not run on native Windows. See docs/adr/0088-development-platforms.md",
+  "exit 1",
 ]
 
 [tasks.migrate]

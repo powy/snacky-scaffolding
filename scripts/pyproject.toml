@@ -1,0 +1,29 @@
+[project]
+name = "repo-checks"
+version = "0.0.0"
+description = "The repository's own checks, and the tests of its lint and tool configuration"
+requires-python = ">=3.14"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+  "ruff==0.17.6",
+]
+
+[tool.uv]
+# No importable package yet: this project holds tests only.
+package = false
+
+[tool.mypy]
+strict = true
+# Strict mode (ADR-0014), plus two checks it leaves out.
+warn_unreachable = true
+enable_error_code = ["ignore-without-code"]
+files = ["tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+xfail_strict = true

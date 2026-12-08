@@ -7,5 +7,8 @@ secrets/
 # Local tools and builds
 .venv/
 __pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
 node_modules/
 dist/

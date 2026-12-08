@@ -10,4 +10,4 @@
 | Black + isort + Flake8 | Historical, well-known combination | Three tools and three configurations; slower |
 | Pylint | Deeper analysis | Slow, noisy, heavy configuration to make usable |
 
-**Justification.** One tool covers lint and format and is fast enough to run on every save and in the pre-commit hook; CI is what enforces it. The rule set is selected explicitly in `pyproject.toml`, since Ruff reimplements many plugins but not all of them.
+**Justification.** One tool covers lint and format and is fast enough to run on every save and in the pre-commit hook; CI is what enforces it. The rule set is selected explicitly, in `ruff.toml` at the repository root, since Ruff reimplements many plugins but not all of them.

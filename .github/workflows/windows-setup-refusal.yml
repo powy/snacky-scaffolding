@@ -1,0 +1,58 @@
+name: Windows setup refusal
+
+# Shows `mise run setup` refusing native Windows with its message (ADR-0088).
+# Started by hand only, and never a required check: CI tests Linux only. Run it after a
+# change to the setup task's Windows variant in `mise.toml`.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup-is-refused:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Install mise only, so the next step shows what mise downloads before the refusal.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          install: false
+          cache: false
+
+      - name: mise run setup fails with the refusal message
+        shell: bash
+        run: |
+          set +e
+          # stdout only: mise announces each command on stderr, and that announcement
+          # must not count as the message being printed.
+          output="$(mise run setup 2>mise-stderr.txt)"
+          status=$?
+          set -e
+          echo "--- stderr"
+          cat mise-stderr.txt
+          echo "--- stdout"
+          printf '%s\n' "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "::error::mise run setup succeeded on native Windows: it must refuse (ADR-0088)."
+            exit 1
+          fi
+          for expected in "does not run on native Windows" "WSL 2" "docs/adr/0088-development-platforms.md"; do
+            case "$output" in
+              *"$expected"*) ;;
+              *)
+                echo "::error::The refusal does not print: $expected"
+                exit 1
+                ;;
+            esac
+          done
+          if [ -e scripts/.venv ]; then
+            echo "::error::The dependencies were installed before the refusal."
+            exit 1
+          fi
