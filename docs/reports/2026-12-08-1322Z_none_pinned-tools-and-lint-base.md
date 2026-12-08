@@ -42,7 +42,7 @@ The repository held documents only. This pull request adds the first tools: uv p
 
 - **The refusal was seen on Windows after the merge**: [run 48100631106](https://github.com/powy/snacky-scaffolding/actions/runs/48100631106) on a `windows-latest` runner. mise downloaded uv 0.13.13, the five lines were printed on standard output, the task failed, and no dependency was installed.
 - **No CI job runs `lint`, `typecheck` or `test:unit` yet**, and no hook either: the new rules are enforced by nobody until those arrive. zizmor has not checked the new workflow.
-- ADR-0036's hook sample runs `uv run ruff` from `backend/` and `packages/auth/`, which supposes a Ruff installed in each project. To settle with the hooks.
+- ADR-0036's hook sample runs `uv run ruff` from `backend/` and `packages/auth/`, which supposes a Ruff installed in each project. Settled with the hooks: one job for every staged Python file.
 - Three points need a change to the approved tests: a fault for `W`, `UP` and `B`; the limit cases of complexity 10 and five arguments (today a lower limit would pass); `!` in the list of characters `cmd` interprets.
 - No `mise.lock` yet: mise verifies uv's checksum and attestation at download, but the checksum is not committed. To decide with the dependency updates (ADR-0038). Renovate will also need a rule for the mise version written in the workflow.
 
