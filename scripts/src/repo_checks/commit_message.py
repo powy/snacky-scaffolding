@@ -29,7 +29,11 @@ TOOL_ATTRIBUTION = re.compile(
     re.IGNORECASE,
 )
 # Git writes these itself for a merge and for a revert: they need no justification.
-WRITTEN_BY_GIT = re.compile(r'Merge |Revert "')
+WRITTEN_BY_GIT = re.compile(
+    r'Merge (branch|branches|remote-tracking branch|tag|commit) |Revert "|Reapply "'
+)
+# With `git commit -v`, Git adds this line and the staged diff under it; neither is recorded.
+CUT_LINE = " ------------------------ >8 ------------------------"
 
 TITLE_PROBLEM = (
     "The title must look like 'type(scope): what changes', for example "
@@ -52,7 +56,7 @@ def problems_in_commit_message(message: str) -> list[str]:
 
     `message` is the text Git is about to record, comment lines included.
     """
-    lines = [line for line in message.splitlines() if not line.startswith("#")]
+    lines = _lines_git_records(message)
     title = lines[0] if lines else ""
     problems: list[str] = []
     if not WRITTEN_BY_GIT.match(title):
@@ -60,6 +64,24 @@ def problems_in_commit_message(message: str) -> list[str]:
     if TOOL_ATTRIBUTION.search("\n".join(lines)):
         problems.append(ATTRIBUTION_PROBLEM)
     return problems
+
+
+def _lines_git_records(message: str) -> list[str]:
+    """Drop what Git removes after the hook: the diff of `-v`, comments, leading blank lines.
+
+    Known limit: a line starting with `#` is dropped even when Git would keep it
+    (`git commit -m`), and a custom comment character is not read.
+    """
+    recorded_lines: list[str] = []
+    for line in message.splitlines():
+        if line.endswith(CUT_LINE):
+            break
+        if not line.startswith("#"):
+            recorded_lines.append(line)
+    first_text_line = next(
+        (index for index, line in enumerate(recorded_lines) if line.strip()), len(recorded_lines)
+    )
+    return recorded_lines[first_text_line:]
 
 
 def _title_and_body_problems(title: str, lines_after_title: list[str]) -> list[str]:

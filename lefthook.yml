@@ -1,8 +1,10 @@
 # Git hooks (ADR-0036). `mise run setup` installs them.
 # They call the pinned tools directly, on the staged files only, to stay within seconds.
-# A hook can be skipped; CI runs the same checks.
+# A hook can be skipped: it gives fast feedback, it guarantees nothing.
 
 min_version: 2.3.2
+# A commit fails, instead of going through unchecked, when lefthook is not found.
+assert_lefthook_installed: true
 
 pre-commit:
   parallel: true
@@ -10,11 +12,14 @@ pre-commit:
     - name: python
       glob: "*.py"
       run: >-
-        uv run --locked --project scripts ruff check --fix {staged_files} &&
-        uv run --locked --project scripts ruff format {staged_files}
+        uv run --locked --project scripts ruff check --fix -- {staged_files} &&
+        uv run --locked --project scripts ruff format -- {staged_files}
       stage_fixed: true
     - name: secrets
-      run: mise exec -- betterleaks git --pre-commit --staged --redact --no-banner
+      # An inline allow comment is not an accepted exception (ADR-0092).
+      run: >-
+        mise exec -- betterleaks git --pre-commit --staged --redact --no-banner
+        --ignore-gitleaks-allow
 
 commit-msg:
   jobs:
@@ -23,6 +28,6 @@ commit-msg:
 
 pre-push:
   jobs:
-    - name: types-scripts
+    - name: mypy-scripts
       root: "scripts/"
       run: uv run --locked mypy
