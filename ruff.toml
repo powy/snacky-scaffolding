@@ -1,0 +1,56 @@
+# Lint and format rules for every Python file of the repository (ADR-0013).
+# The selection is explicit: a rule is added with the decision that asks for it, and
+# `scripts/tests/test_lint_rules.py` holds one deliberate fault per rule.
+
+target-version = "py314"
+line-length = 100
+# Ruff also formats the Python samples inside Markdown files. The samples of the decision
+# records are illustrations, aligned by hand: they are left as written.
+extend-exclude = ["*.md"]
+
+[lint]
+select = [
+  "E",       # pycodestyle errors, with E722: no bare except (ADR-0091)
+  "W",       # pycodestyle warnings
+  "F",       # Pyflakes
+  "I",       # import order
+  "UP",      # outdated syntax for the target Python version
+  "B",       # likely bugs
+  "N",       # naming conventions (ADR-0047)
+  "C901",    # function complexity (ADR-0047)
+  "PLR0913", # argument count (ADR-0047)
+  "ASYNC",   # blocking calls in async code (ADR-0009)
+  "BLE001",  # no catch-all except (ADR-0091)
+  "TRY002",  # no plain Exception raised (ADR-0091)
+  "S",       # dangerous patterns, with S110: no silent except (ADR-0078, ADR-0091)
+  "TID251",  # banned alternatives to the one way of doing a common thing (ADR-0047)
+  "DTZ",     # no naive datetime (ADR-0047, ADR-0063)
+  "T20",     # no print (ADR-0047)
+  "TD003",   # a TODO cites a ticket (ADR-0047)
+]
+ignore = [
+  "E501", # the formatter sets the line length and leaves only what it cannot split
+  "W191", # conflicts with the formatter
+]
+
+[lint.per-file-ignores]
+# Tests check with assert (ADR-0078), and run the tools they test as subprocesses, with
+# arguments written in the test.
+"**/tests/**" = ["S101", "S603"]
+
+[lint.flake8-bandit]
+# By default only `except:` and `except Exception:` count as silent; an error is never
+# swallowed, whatever its type (ADR-0091).
+check-typed-exception = true
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-args = 5
+
+[lint.flake8-tidy-imports.banned-api]
+"requests".msg = "HTTP calls go through a service adapter and its shared httpx client (ADR-0047, ADR-0065)."
+"urllib.request".msg = "HTTP calls go through a service adapter and its shared httpx client (ADR-0047, ADR-0065)."
+"structlog".msg = "Logs go through Python's logging (ADR-0047, ADR-0050)."
+"loguru".msg = "Logs go through Python's logging (ADR-0047, ADR-0050)."
