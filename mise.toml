@@ -1,0 +1,13 @@
+# Tool versions and project commands (ADR-0035).
+# Every version is exact, never a range or "latest". Python itself is installed by uv,
+# from `.python-version`. A tool is added here by the change that first uses it.
+
+[tools]
+uv = "0.13.13"
+
+[tasks.setup]
+description = "Install the pinned tools and the dependencies"
+run = [
+  "mise install",
+  "uv sync --locked --project scripts",
+]
