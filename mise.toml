@@ -11,10 +11,11 @@ lefthook = "2.3.2"
 uv = "0.13.13"
 
 [tasks.setup]
-description = "Install the pinned tools and the dependencies"
+description = "Install the pinned tools, the dependencies and the git hooks"
 run = [
   "mise install",
   "uv sync --locked --project scripts",
+  "lefthook install",
 ]
 # Native Windows is refused (ADR-0088): there, mise runs these lines instead of `run`.
 # They go through `cmd`, so the message holds none of the characters it interprets.
