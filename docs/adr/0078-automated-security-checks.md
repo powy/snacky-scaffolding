@@ -1,6 +1,6 @@
 # ADR-0078: Automated security checks
 
-- **Status:** Accepted
+- **Status:** Accepted; its choice of secret scanner (Gitleaks) is superseded by [ADR-0092](0092-secret-scanner.md): read Betterleaks wherever this record names Gitleaks
 - **Date:** 2026-12-05 (converted from the earlier register; its history is in the [changelog](changelog.md))
 - **Topic:** Tooling, CI/CD and license
 
