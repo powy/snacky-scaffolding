@@ -8,7 +8,7 @@ message in place; the refusal itself is seen on a Windows runner, started by han
 import tomllib
 from pathlib import Path
 
-CHARACTERS_THE_WINDOWS_SHELL_INTERPRETS = frozenset('&|<>^%"()')
+CHARACTERS_THE_WINDOWS_SHELL_INTERPRETS = frozenset('&|<>^%"()!')
 
 
 def setup_commands_on_windows(repository_root: Path) -> list[str]:
