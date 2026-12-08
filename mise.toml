@@ -2,6 +2,9 @@
 # Every version is exact, never a range or "latest". Python itself is installed by uv,
 # from `.python-version`. A tool is added here by the change that first uses it.
 
+# An older mise may not know `run_windows`, and would install on native Windows (ADR-0088).
+min_version = "2026.12.5"
+
 [tools]
 uv = "0.13.13"
 
@@ -16,12 +19,14 @@ run = [
 run_windows = [
   'echo This project does not run on native Windows.',
   'echo Clone it inside a WSL 2 distribution, not under C:\, and run every command there.',
-  'echo Why: the async mode of the database driver, psycopg, cannot use the default event loop of native Windows and fails at the first query;',
-  'echo the containers run in WSL 2 anyway; and CI tests Linux only, so a native Windows setup would break without anyone noticing.',
+  'echo Why: the async mode of the database driver, psycopg, cannot use the default event loop of native Windows and fails at the first query.',
+  'echo The containers run in WSL 2 anyway. CI tests Linux only, so a native Windows setup would break without anyone noticing.',
   'echo Details: docs/adr/0088-development-platforms.md',
   'exit 1',
 ]
 
+# Ruff runs from the repository root, over every Python file (`--project`); mypy and pytest
+# run inside the project, where they find their configuration (`--directory`).
 [tasks.lint]
 description = "Lint every Python file and check its format"
 run = [
