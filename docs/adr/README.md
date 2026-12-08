@@ -1,0 +1,185 @@
+# Architecture Decision Records
+
+The technology and architecture choices of this project, one decision per file: `NNNN-<slug>.md`. This index lists each decision with its choice, a short reason and its status, grouped by topic; the record holds the alternatives, the justification, the discussion, what it depends on and its sources. What the project ships by default (pages, flows, example code, legal pages) is in [Default Content](../default-content.md).
+
+## How to use
+
+- **Context.** A general-purpose foundation for web applications that may grow into real products: choices favor foundations that do not need rewriting when a product succeeds. Development on Linux, and on Windows through WSL 2; macOS expected to work, not tested (ADR-0088).
+- **Statuses.** *Proposed*: drafted, to review. *Accepted*: in force. *Superseded*: replaced by a later record, which it links to. *Rejected*: considered and not adopted, kept for its reasoning.
+- **Format.** Each record states the context, the options in a table (chosen option first, then the real alternatives), the justification, a discussion when the trade-off needs depth, a *Depends on* line and its sources. The kit's template (`_template.md`) gives the same parts for a new record.
+- **Numbers are permanent** and never reused. Retired: 0002 (project generation, dropped) and 0015 (example entity, moved to Default Content). Reserved: 0051 (telemetry backend, deferred to each project; see ADR-0050).
+- **Changing a decision.** An accepted record is not rewritten: a change of mind is a new record that supersedes it and links to it, and the old record's status becomes *Superseded by ADR-NNNN*. Corrections that change no decision (a typo, a broken link, a clarified sentence) are allowed.
+- **Adding a decision.** Take the next free number (**0092**), copy `_template.md` to `NNNN-<slug>.md`, and add a row to this index in its topic, in the same pull request as the change it records (ADR-0005). If two branches take the same number, the second to merge renumbers; a CI check refuses duplicate numbers.
+- **Order.** Records are grouped by topic below, not by number.
+- **History.** The [changelog](changelog.md) lists the changes to this register up to its conversion to one file per decision; after it, git history and superseding records carry the history.
+
+## Repository and project structure
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0001](0001-repository-layout.md) | Repository layout | Monorepo | An API change and the frontend code using it belong in one commit; two applications do not need monorepo tooling. | Accepted |
+| [ADR-0003](0003-code-organization.md) | Code organization | By feature; boundaries checked by Import Linter (backend) and dependency-cruiser (frontend) | Changes stay local to a feature, and module boundaries are enforced by tooling rather than hoped for. | Accepted |
+| [ADR-0047](0047-code-style.md) | Code style | Functional core, imperative shell, explicit names; one way to do common things, alternatives banned by the linters; abstractions for a second use or an otherwise impossible test; comments for contracts and decisions | Business rules written as pure functions are testable without a database; explicit names help humans and agents read the code. | Accepted |
+| [ADR-0091](0091-error-policy.md) | Error policy | Business outcomes returned as plain union types at every level, failures raised and handled once at the edge; decide, then write; route dependencies and frontend fetching raise | Nothing hidden: the type checker makes every caller handle every outcome, while bugs and outages keep one central path. | Accepted |
+| [ADR-0089](0089-feature-flags.md) | Feature flags | Release flags only, in the typed configuration: off by default, per environment, checked at the edge (404, hidden entries), every flag on in tests, `FLAG-CLEANUP` comments checked by CI, warning after 8 weeks | Unfinished work merges without being exposed, with no new service, and every flag stays findable until it is removed. | Accepted |
+| [ADR-0090](0090-vocabulary.md) | Vocabulary | One name per concept in `docs/glossary.md`; a person's registration is an account (`accounts`, `account_id`), never a user; US English everywhere | Synonyms make readers and agents wonder whether two names mean two things; one spelling lets a search find every occurrence. | Accepted |
+| [ADR-0004](0004-agent-instructions-and-skills.md) | Agent instructions and skills | AGENTS.md + `.agents/skills/`; `.claude/` for Claude-only features; project rules in AGENTS.md, conventions, contribution rules and architecture in linked files; empty skills folder from the start; reviewers and method stay personal; the project kit's files adapted to mise, uv, pnpm and pytest, specs optional | Standard file locations are read by most agents without configuration; tool folders hold only what is tool-specific. | Accepted |
+| [ADR-0049](0049-mcp-servers-for-agents.md) | MCP servers for agents | Deferred until a cross-tool standard exists; tool-agnostic rules only | No cross-tool standard exists yet, and a configuration frozen now would change within months. | Proposed |
+| [ADR-0005](0005-decision-records.md) | Decision records | Architecture Decision Records, one file per decision in `docs/adr/`, numbers kept from the earlier register; a CI check refuses duplicate numbers | Records are versioned and reviewed with the code and readable by agents; the format of the owner's project kit. | Accepted |
+
+## Backend
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0006](0006-backend-framework.md) | Backend framework | FastAPI | Pydantic contracts, an OpenAPI schema generated from code that feeds the TypeScript client, and native async. | Accepted |
+| [ADR-0087](0087-application-server.md) | Application server | uvicorn, started from the application's own module in production (`fastapi dev` in development); one process per container; signal handling replaced for ADR-0080's shutdown order | FastAPI's default in development and production; the one internal override is guarded by the shutdown test. | Accepted |
+| [ADR-0007](0007-database.md) | Database | PostgreSQL | Constraints, JSONB, template databases for fast isolated tests, and managed hosting almost everywhere. | Accepted |
+| [ADR-0008](0008-data-access-layer.md) | Data access layer | SQLAlchemy 2.0 | Explicit control and maturity; database models stay separate from API schemas. | Accepted |
+| [ADR-0009](0009-database-access-mode.md) | Database access mode | Async | Expected projects are dominated by long external I/O (model calls, streaming); explicit rules keep async safe. | Accepted |
+| [ADR-0010](0010-postgres-driver.md) | Postgres driver | psycopg 3 | One driver for async application code and for synchronous tools. | Accepted |
+| [ADR-0011](0011-migrations.md) | Migrations | Alembic | A complete schema history from day one; every test run also runs the migrations. | Accepted |
+| [ADR-0075](0075-production-migrations.md) | Production migrations | Zero downtime by default, announced maintenance as explicit exception; destructive change one release after the code stops using it; timeouts, isolated CONCURRENTLY revisions, data outside migrations; Squawk and old-code-on-new-schema test in CI | Deployments without downtime require migrations that the previous version of the code can still run against. | Accepted |
+| [ADR-0012](0012-python-dependency-management.md) | Python dependency management | uv | One fast tool replaces pip, venv, pip-tools and pyenv, with the same commands on every platform. | Accepted |
+| [ADR-0013](0013-python-lint-and-format.md) | Python lint and format | Ruff | One fast tool for lint and format, usable on every save and in hooks. | Accepted |
+| [ADR-0014](0014-python-type-checking.md) | Python type checking | mypy (strict) | Strict typing catches regressions, including in agent-written code; mature Pydantic plugin. | Accepted |
+| [ADR-0016](0016-account-settings-storage.md) | Account settings storage | 1:1 table, JSONB validated by Pydantic | Settings are read and written as a whole: no migration per setting, strict validation by Pydantic. | Accepted |
+| [ADR-0050](0050-instrumentation.md) | Instrumentation | OpenTelemetry, correlated JSON logs, export off by default | Instrumentation in the code stays vendor-neutral and the backend replaceable; nothing is exported by default. | Accepted |
+| [ADR-0084](0084-identifiers.md) | Identifiers | UUIDv7 from one shared helper in the application; UUIDv4 where a time must not be encoded | Compact indexes on large tables, and identifiers known before anything is sent to the database. | Accepted |
+
+## Authentication and organizations
+
+**Principle.** Keep control of what is expensive to migrate (accounts, sessions, authorization, organizations) and make replaceable what can be bought (identity verification). What makes an application hard to grow is rarely having written its own authentication; it is a data model that allows neither several sign-in methods per account, nor several client types, nor several organizations. A provider solves none of these, and it adds a dependency that is hard to leave, since exporting password hashes is not guaranteed.
+
+**A foundation, not one product.** Enterprise SSO, SCIM or cost at 100,000 accounts are criteria for a product that already has customers. A foundation reused by several projects is judged differently: start with zero friction (clone, run, get a working account, with no tenant, no API key and no network); write and review the authentication once for many projects; and accept that most projects never reach SAML SSO, while those that do will have the reason and the budget to plug in a provider. A foundation needs a default and a documented exit, not an open question.
+
+**The risk is replicated.** A flaw in the authentication module exists in every project built from it, and copied code would never receive the fix. The module is therefore a versioned package with its own security test suite (ADR-0046), and only the assembly is written in-house: the primitives always come from maintained libraries.
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0017](0017-identity.md) | Identity | In-house, one issuer among others, tested OIDC adapter | Works with no external dependency; the local password is one issuer among others, OIDC ready. | Accepted |
+| [ADR-0018](0018-session-mechanism.md) | Session mechanism | Opaque sessions in Postgres; cookie (web), bearer (mobile, CLI) | Revocable sessions, one mechanism for web, mobile and CLI, whatever the sign-in method. | Accepted |
+| [ADR-0019](0019-password-hashing.md) | Password hashing | argon2id (pwdlib) | Current default recommendation; standard hash format, so the library can change without migration. | Accepted |
+| [ADR-0044](0044-tenancy.md) | Tenancy | Organizations from day one, personal organization at sign-up | The most expensive thing to add after the fact; costs a column today. Composite keys block cross-organization references. | Accepted |
+| [ADR-0045](0045-authorization.md) | Authorization | One permission function | Permission rules live in one tested function; enriching them never touches every route. | Accepted |
+| [ADR-0046](0046-authentication-module-packaging.md) | Authentication module packaging | Versioned package with its security test suite | Reused code replicates its risk, so fixes must reach every project as a dependency update. | Accepted |
+| [ADR-0054](0054-organization-targeted-by-a-request.md) | Organization targeted by a request | In the URL path, resolved by one dependency | A link always designates the same thing, and no state is shared between browser tabs. | Accepted |
+| [ADR-0070](0070-identity-lifecycle-of-an-account.md) | Identity lifecycle of an account | Recent re-authentication by available method; explicit linking, never merge by email; last sign-in method kept; recovery by verified account email; no account before its address is verified | Sensitive actions need fresh proof of identity, and accounts are never merged on a matching email. | Accepted |
+| [ADR-0071](0071-deactivation-at-the-identity-provider.md) | Deactivation at the identity provider | Maximum lifetime for sessions opened through an external provider, configurable per provider; back-channel logout and SCIM as evolutions | An account disabled at the company's identity provider must lose access here within a bounded time. | Accepted |
+| [ADR-0072](0072-authentication-package-boundary.md) | Authentication package boundary | Package owns accounts and authentication; caller-owned transaction; emails through the outbox; explicit extension points; deletion blocks access first | A reusable package needs a clear boundary: who owns which tables, who commits, how projects extend it. | Accepted |
+| [ADR-0073](0073-proving-the-package-is-reusable.md) | Proving the package is reusable | SemVer and changelog; isolated consumer test project installing the built package, with upgrade test from the previous release | Reusability is proven by installing the built package in a separate project, not assumed. | Accepted |
+| [ADR-0085](0085-rate-limiting.md) | Rate limiting | Counters in a PostgreSQL table, fixed windows, counted and committed before any answer; keys per address, account and pair; refusal when the limiter is unavailable; storage behind an interface | Limits must hold across several copies of the application, with no new service to run. | Accepted |
+
+## Email
+
+Email involves two separate choices: what catches emails where nothing must reach a real inbox (local development, CI), and which provider delivers real emails (staging and production). The application code sends through one `EmailSender` interface; only configuration changes between environments.
+
+| Environment | Delivers to real inboxes | Tool |
+| --- | --- | --- |
+| Local development | No | ADR-0020 (Mailpit) |
+| CI (unit, integration, end-to-end) | No | ADR-0020 (Mailpit) |
+| Staging | Yes, restricted recipients | ADR-0041 provider, test or restricted mode |
+| Production | Yes | ADR-0041 provider |
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0020](0020-email-capture-in-dev-and-ci.md) | Email capture in dev and CI | Mailpit | Email flows are testable end to end, locally and in CI, without any external account. | Accepted |
+| [ADR-0041](0041-production-email-provider.md) | Production email provider | Resend | Simple HTTP API, simulated delivery outcomes for tests, free tier for an early product. | Accepted |
+
+## Background work
+
+Work that must happen outside the request (sending email through the outbox of ADR-0041, data exports and large deletions of C08, imports, long language-model calls) needs a durable mechanism. Two separate questions are decided here: **what is guaranteed** (ADR-0052), independently of any tool, and **which engine provides it** (ADR-0053). Two related topics are handled elsewhere: making operations safe to repeat is a convention shared with the API (ADR-0067 to ADR-0069), and inspecting or retrying failed work belongs to the operations commands (ADR-0074).
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0052](0052-background-work-contract.md) | Background work contract | At-least-once execution, idempotent tasks, enqueue in the business transaction | Nothing is ever lost: a task may run again, so every task must be harmless to replay; enqueue is atomic with the business write. | Accepted |
+| [ADR-0053](0053-background-job-engine.md) | Background job engine | Procrastinate behind an interface; expensive multi-step tasks chained; DBOS Transact or a broker if a project needs it | Simplest model for agents, same driver as the rest, PostgreSQL only; DBOS or a broker when a project needs it. | Accepted |
+
+## File storage
+
+Uploaded and generated files (attachments, avatars, imports, data exports). Five decisions: whether the foundation ships file storage at all (ADR-0055), which interface and library (ADR-0056), which storage runs where (ADR-0057), which path the bytes take (ADR-0058), and how the database and the storage stay consistent (ADR-0059). The hard point is the last one: a SQL transaction cannot make an upload atomic.
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0055](0055-file-storage-in-the-foundation.md) | File storage in the foundation | Storage interface, local and object-storage implementations, item attachments as example feature; account files (the data export) under the personal organization, served by account routes only | Every product ends up with files; one tested model avoids ad hoc storage and cross-organization leaks. | Accepted |
+| [ADR-0056](0056-storage-type-protocol-and-library.md) | Storage type, protocol and library | Own FileStorage interface; obstore adapter (S3, GCS, Azure, local); boto3 in a thread as fallback | The S3 protocol is the de facto standard; obstore speaks S3, Google, Azure and local disk natively in async; provider chosen per project. | Accepted |
+| [ADR-0057](0057-storage-in-development-ci-and-production.md) | Storage in development, CI and production | Local disk in dev and tests; SeaweedFS in CI for S3; check task against the real bucket | No extra service for everyday work; S3 behavior checked in CI and against the real bucket. | Accepted |
+| [ADR-0058](0058-file-transfer-path.md) | File transfer path | Both modes behind one two-step protocol; through the API by default, direct upload per upload policy | The API path checks everything during the upload; direct upload is ready for large files without frontend change. | Accepted |
+| [ADR-0059](0059-database-and-storage-consistency.md) | Database and storage consistency | States pending, ready, deleting; cleanup and reconciliation tasks | A transaction cannot cover storage; intermediate states and idempotent tasks make every failure recoverable. | Accepted |
+
+## API contract
+
+Conventions every endpoint follows, so that code written by different people or agents behaves the same.
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0060](0060-pagination.md) | Pagination | Cursor by default, stable order with identifier tie-breaker, bounded pages, no total count; cursor strictly parsed and bound to its context; offset by exception | Fast pages that do not drift when rows are added or removed; offset kept for screens that need page numbers. | Accepted |
+| [ADR-0061](0061-sorting-and-filtering.md) | Sorting and filtering | Allow-list per endpoint; `sort` is one value from a list of allowed orderings, each indexed; one typed parameter per filter; 422 on unknown fields | Only declared, indexed orderings and fields are accepted, typed in the generated client; unknown parameters fail loudly. | Accepted |
+| [ADR-0062](0062-partial-updates.md) | Partial updates | PATCH with JSON Merge Patch semantics (RFC 7396): absent unchanged, null clears; no PUT | A form that sends one field never erases the others; an IETF standard every language can implement. | Accepted |
+| [ADR-0063](0063-dates-time-zones-numbers.md) | Dates, time zones, numbers | Instants in RFC 3339 UTC with Z; dates as YYYY-MM-DD; local recurring times with IANA zone; decimals, money and large integers as strings | One unambiguous format per kind of value; time zones and rounding are never guessed. | Accepted |
+| [ADR-0064](0064-json-field-naming.md) | JSON field naming | snake\_case on the wire, whatever the backend language | One name per field from database to screen, with no conversion layer. | Accepted |
+| [ADR-0067](0067-concurrent-updates.md) | Concurrent updates | Optimistic locking: ETag and If-Match (required on human-edited resources); 412 on conflict, 428 without If-Match | Two people editing the same record must not silently overwrite each other. | Accepted |
+| [ADR-0068](0068-replayed-requests.md) | Replayed requests | Idempotency-Key header: required on sensitive creations, accepted elsewhere, generated by the frontend | A retried request after a network failure must not create a second payment or a second record. | Accepted |
+| [ADR-0069](0069-server-side-races.md) | Server-side races | Database constraints as last guard (409); atomic SQL updates; FOR UPDATE only for short critical sections | Application checks race with each other; only the database can guarantee uniqueness and integrity. | Accepted |
+| [ADR-0083](0083-api-error-format.md) | API error format | RFC 9457 problem details; public codes with typed parameters from one registry; responses built from an allow-list; declared in OpenAPI | A standard envelope, translatable codes, and no submitted value or internal detail in a response. | Accepted, subject to the check with the generated client |
+
+## External services
+
+Calls the application makes to third-party services (ADR-0065), and calls third-party services make to the application (webhooks, ADR-0066).
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0065](0065-calling-external-services.md) | Calling external services | One adapter and shared client per service; explicit timeouts; bounded retries with stamina; concurrency limit; errors translated | Third-party services are eventually slow or down; one adapter with timeouts and bounded retries keeps failures contained and testable. | Accepted |
+| [ADR-0066](0066-receiving-webhooks.md) | Receiving webhooks | Signature checked on the raw body; event stored and task enqueued, 200 at once; deduplicated; order not trusted; the provider's signature scheme; shipped with the email provider's delivery events as first use | A webhook is untrusted input that may arrive twice or out of order; verify, store, then process in a task. | Accepted |
+
+## Operations
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0074](0074-operations-tooling.md) | Operations tooling | Typer CLI through services with an explicit operator context; identified operators, launched through the host's own facility by default; audited; safe retries; resilient diagnostics | Production needs to inspect, retry and repair without hand-typed SQL that bypasses every rule. | Accepted |
+| [ADR-0077](0077-business-audit-log.md) | Business audit log | One audit\_events table (business and operations); no foreign keys to deletable rows; same transaction; allowed fields per action code; append-only by privileges (ADR-0081); pseudonymized, 12 months by default; minimal Activity page for owners | Who did what in an organization cannot be rebuilt after the fact; customers and support ask for it. | Accepted |
+| [ADR-0079](0079-data-retention-and-purge.md) | Data retention and purge | One retention table (start of delay, purge condition); expiry checked on read; one batch task per category; every table declared (test); idempotency 24 h in the API contract; audit logs 12 months, justified | Data kept forever is a liability, and data deleted too early breaks things; every table declares its lifecycle. | Accepted |
+| [ADR-0080](0080-startup-health-checks-and-shutdown.md) | Startup, health checks and shutdown | Asymmetric schema check (refuse if behind, warn if ahead); /healthz and /readyz; ordered shutdown with draining and nested timeouts; exec form; stalled jobs retried by a periodic task | Deployments must neither start on a mismatched database nor cut requests and tasks when stopping. | Accepted |
+| [ADR-0081](0081-database-roles.md) | Database roles | An owner role for migrations; a limited application role with explicit rights per table; logs purged through functions that enforce the retention | The application cannot modify a log line or alter a table, with no third role or password to manage. | Accepted |
+
+## Frontend
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0021](0021-frontend-language.md) | Frontend language | TypeScript (strict) | Compile-time checks, and API types carried from Pydantic to the components. | Accepted |
+| [ADR-0022](0022-frontend-rendering-model.md) | Frontend rendering model | SPA (Vite + React) | Everything shipped by default is behind a login, where server rendering brings nothing. | Accepted |
+| [ADR-0023](0023-frontend-routing.md) | Frontend routing | TanStack Router | Fully typed routes and search parameters; the server-rendering option stays open. | Accepted |
+| [ADR-0024](0024-server-state.md) | Server state | TanStack Query | All data comes from the API; no global store is needed for server data. | Accepted |
+| [ADR-0025](0025-forms.md) | Forms | react-hook-form + zod | Consistent form behavior everywhere; zod schemas drive validation. | Accepted |
+| [ADR-0026](0026-styling-approach.md) | Styling approach | Tailwind CSS | Consistent scales by default, and styling local to each component. | Accepted |
+| [ADR-0042](0042-component-layer.md) | Component layer | shadcn/ui | Accessible components owned by the project, not locked into a library. | Accepted |
+| [ADR-0027](0027-typescript-lint-and-format.md) | TypeScript lint and format | Biome | Same logic as Ruff: one fast tool, one configuration. | Accepted |
+| [ADR-0028](0028-js-package-manager.md) | JS package manager | pnpm | npm's commands, faster installs, and imports of undeclared packages fail. | Accepted |
+| [ADR-0029](0029-frontend-api-client.md) | Frontend API client | Generated from OpenAPI | The contract is defined once in Pydantic; CI keeps the client in sync. | Accepted |
+| [ADR-0076](0076-translation.md) | Translation | From day one; Paraglide JS (frontend), Babel/gettext (emails); English enabled, French maintained as an unreviewed draft, disabled; pseudo-locale in development | Adding translation after the fact means hunting texts across the whole code; from day one it is almost free. | Accepted |
+| [ADR-0082](0082-serving-the-frontend-in-production.md) | Serving the frontend in production | One image holds the API and the built frontend; explicit caching and routing rules; controlled reload after a deployment; frontend configuration from `GET /api/config`; end-to-end tests behind an HTTPS proxy | The single origin holds by construction and tests run what is deployed; a proxy or CDN can be added per project. | Accepted, subject to its acceptance test |
+
+## Testing
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0030](0030-backend-test-framework.md) | Backend test framework | pytest; requirement IDs in a `req` marker | Fixtures give every test its own database and an authenticated client. | Accepted |
+| [ADR-0031](0031-test-database-isolation.md) | Test database isolation | One database per test; hybrid if measured cost requires it | Real isolation, including real commits; a hybrid only if measured cost requires it. | Accepted |
+| [ADR-0032](0032-postgres-for-tests.md) | Postgres for tests | docker compose service | Same image as development; durability is turned off only on the separate test server. | Accepted |
+| [ADR-0033](0033-frontend-tests.md) | Frontend tests | Vitest + Testing Library + MSW | The natural runner for a Vite project, with the same configuration. | Accepted |
+| [ADR-0034](0034-end-to-end-tests.md) | End-to-end tests | Playwright (TypeScript) | Robust end-to-end tests with access to the generated client types. | Accepted |
+
+## Tooling, CI/CD and license
+
+| ID | Decision | Choice | Why | Status |
+| --- | --- | --- | --- | --- |
+| [ADR-0035](0035-tool-versions-and-tasks.md) | Tool versions and tasks | mise | One file and one command give the tool versions and the project commands. | Accepted |
+| [ADR-0036](0036-git-hooks.md) | Git hooks | lefthook; format, lint and secrets on commit, type checks on push; tests green at the pull request | Runs the pinned tools on staged files in parallel, with no extra runtime. | Accepted |
+| [ADR-0048](0048-commit-message-format.md) | Commit message format | Merge commits keeping every commit, never squash or rebase; commits and PR titles in Conventional Commits (`type(scope): what`), each commit saying why, checked by a `commit-msg` hook; branches `<type>/<ticket>-<slug>`, no attribution lines, checked by the project's own workflow; references in the description, details in versioned files; optional reports, one file in the kit's format, task ID without `:` | The owner's standard across projects, checked by CI; short messages that point to requirements, decisions and the PR report when there is one; reports are optional, CI checks only their format. | Accepted |
+| [ADR-0037](0037-ci-execution-platform.md) | CI execution platform | GitHub Actions; pull-request text untrusted: `pull_request` trigger, read-only, passed through environment variables | Results on every pull request with no extra service. | Accepted |
+| [ADR-0086](0086-container-engine.md) | Container engine | Docker Engine locally and in CI; Docker Desktop never required; Podman not adopted | Same engine as the CI runners, so tests behave the same locally and in CI. | Accepted |
+| [ADR-0088](0088-development-platforms.md) | Development platforms | Linux; Windows through WSL 2 with the repository in the WSL file system; macOS expected to work, not tested; nothing may block either | The same system as CI and the containers, so Windows-only traps disappear without a second platform to test. | Accepted |
+| [ADR-0043](0043-merge-automation-and-ci-observability.md) | Merge automation and CI observability | Mergify; parallel checks on temporary pull requests, end-to-end tests there only; one merge commit per pull request; stacks as plain branches, queued once they target `main` | Parallel pull requests from agents merge without breaking main. | Accepted |
+| [ADR-0038](0038-dependency-updates.md) | Dependency updates | Renovate; titles in Conventional Commits (`fix(deps)`, `chore(deps)`); its descriptions keep the release notes, exempt from ADR-0048's description rules, recognized by account | Dependencies stay current with little pull-request noise. | Accepted |
+| [ADR-0078](0078-automated-security-checks.md) | Automated security checks | Ruff S, Gitleaks (hook and CI), OSV-Scanner, zizmor always; Trivy if an image, CodeQL if public; all blocking, dated exceptions; actions pinned by SHA; nightly scan from first deployment | Checks nobody has to remember to run; set up once, every project inherits them from its first commit. | Accepted |
+| [ADR-0039](0039-license.md) | License | MIT | Fits reuse as a foundation for other projects. | Accepted |
+| [ADR-0040](0040-hosting.md) | Hosting | Deferred to each project | Depends on each project's traffic, budget and data location; the codebase stays host-agnostic. | Accepted |

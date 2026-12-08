@@ -1,0 +1,46 @@
+# Glossary
+
+One concept, one name, everywhere: in code, database, API, interface, specs, tests and conversations (ADR-0090; `docs/conventions.md`, rule 3). When a new domain concept appears, add it here first, in the same pull request as its code. Everything is written in US English (ADR-0090).
+
+## People and access
+
+| Term | Meaning | Code name | Not to be confused with / don't use |
+|---|---|---|---|
+| Account | A person's registration in the application: what signs in, and what holds a profile, settings, sessions and memberships. Owned by the authentication package (ADR-0072) | `Account`, `accounts`, `account_id` | Don't use "user" (ambiguous: the person, the record or a member), "customer", "login". Not a linked sign-in provider: that is a sign-in method (Auth.js and Better Auth call it an "account") |
+| Person | The human in front of the screen. Not a domain object: a word for prose only | none | Don't use "user" |
+| Account email | The account's own address, used for sign-in, recovery and security messages; separate from what a provider announces (ADR-0070, ADR-0072) | `accounts.email` | "Contact email" |
+| Sign-in method | One way a given account can sign in: the local password, or a provider's issuer and subject (ADR-0017, ADR-0072) | `SignInMethod`, `sign_in_methods` | "Identity" (the word of Supabase and Auth0; "identity provider" keeps its name), "provider account", "login", "credential" (only the password hash) |
+| Session | A signed-in period of one account on one device, revocable (ADR-0018) | `Session`, `sessions` | "Token": the token is the session's secret, not the session |
+| Profile | The displayed data of an account (name, avatar), owned by the application (ADR-0072) | `Profile`, `profiles` | "Account": the account is the registration, the profile what others see |
+| Account settings | An account's preferences, such as language and time zone (ADR-0016, C04) | `account_settings` | "Preferences", "options" |
+| Re-authentication | Proof of a recent sign-in, required before a sensitive action (ADR-0070) | none | "Sudo mode", "step-up" |
+
+## Organizations
+
+| Term | Meaning | Code name | Not to be confused with / don't use |
+|---|---|---|---|
+| Organization | The unit that owns business data; every query is scoped by it (ADR-0044) | `Organization`, `organizations`, `organization_id`, `OrganizationContext` | Don't use "tenant", "workspace", "team", "company". Short forms only where decided: `/api/orgs/…`, `/o/{organization_id}` (ADR-0054), storage keys `org/…` (ADR-0055) |
+| Personal organization | The organization every account receives at sign-up; never shared, never left (C11) | `is_personal` | "Personal space", "home" |
+| Team organization | Any organization that is not personal | none (`is_personal` false) | "Team" on its own |
+| Member | An account belonging to an organization | via `Membership` | "User" |
+| Membership | The link between an account and an organization, carrying one role (ADR-0044) | `Membership`, `memberships` | "Seat" |
+| Role | A member's level in an organization: owner, admin, member to start (ADR-0044) | `role` | "Group" |
+| Owner | The highest role in an organization, and only that (ADR-0044) | `owner` | Not the account a file belongs to: that is the file's account (`files.account_id`) |
+| Permission | An action an account may perform on a resource, decided by `can()` (ADR-0045) | `can(account, action, resource)` | "Right", "privilege" (PostgreSQL privileges are a different thing) |
+| Invitation | A pending offer to join an organization, accepted by a signed-in account with the invited email (C11) | `invitations` | "Invite" as a noun |
+
+## Data, work and operations
+
+| Term | Meaning | Code name | Not to be confused with / don't use |
+|---|---|---|---|
+| Item | The example business entity, reference implementation for new features (C03) | `Item`, `items`, `features/items/` | "Record", "entry" |
+| File | Stored content with its row in `files` (ADR-0055) | `File`, `files`, `FileStorage` | "Upload", "blob", "document" |
+| Purpose | Why a file exists: `attachment`, `export`, or what a project adds (ADR-0055) | `purpose` | "Type" (the detected content type is something else) |
+| Attachment | A file attached to an organization's data | `purpose = attachment` | "Account file" |
+| Account file | A file that belongs to an account (the data export), stored under its personal organization (ADR-0055) | `files.account_id` set | "Attachment", "owner" |
+| Task | A unit of background work defined in code, idempotent (ADR-0052) | task functions behind the task interface (ADR-0052) | "Job" for the definition |
+| Job | One queued execution of a task, a row of the queue (ADR-0053) | Procrastinate's `procrastinate_jobs` | "Task" for the execution |
+| Audit event | A record of a sensitive action, with a declared action code (ADR-0077) | `audit_events` | "Log", "activity" (Activity is the page that shows them) |
+| Actor | Who performed an action: an account, an operator or the system (ADR-0074, ADR-0077) | `actor_type`, `actor_id` | "User" |
+| Operator | A person running operations commands, with an explicit operator context (ADR-0074) | operator context | "Admin": admin is an organization role |
+| Feature flag | A release flag hiding unfinished work (ADR-0089) | flag list in `core/` | Operational switches and experiments, which this foundation does not define |

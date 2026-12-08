@@ -1,0 +1,91 @@
+# AGENTS.md
+
+Instructions for coding agents and humans working in this repository. This file is a map: it lists commands, structure and the rules no tool fully checks. Every rule cites its decision; the full reasoning is in `docs/adr/`. Rules that linters, type checks, tests or CI already enforce are not repeated here: when one fails, its message says what to fix.
+
+**Until what they describe is built**, the commands, the "Checked automatically" list, `backend/AGENTS.md`, `frontend/AGENTS.md` and the `features/items/` reference below describe the target state: the checks and the code do not exist yet.
+
+`backend/AGENTS.md` and `frontend/AGENTS.md` add rules specific to each side; read them when working there.
+
+## Commands
+
+All commands go through `mise` (ADR-0035). Never call tools with versions other than the pinned ones. The git hooks are the one exception: they call the pinned tools directly on the staged files (`uv run`, `pnpm`, `mise exec` for Gitleaks), since a hook must stay within seconds (ADR-0036).
+
+**Windows: WSL 2 only.** The project does not run on native Windows: psycopg's async mode fails there at the first query, the containers run in WSL 2 anyway, and CI tests Linux only. On Windows, work in a clone inside a WSL 2 distribution (not under `C:\`) and run every command there; `mise run setup` refuses to start otherwise (ADR-0088).
+
+| Command | Does |
+| --- | --- |
+| `mise run setup` | Install tools and dependencies, start services, migrate, seed |
+| `mise run dev` | Run API, worker and frontend with development services |
+| `mise run test` | Backend tests (local disk storage, no S3 emulator) |
+| `mise run test:storage` | S3 contract tests against the emulator (ADR-0057) |
+| `mise run test:web` | Frontend tests |
+| `mise run test:unit` | Backend unit tests only: no database or service |
+| `mise run e2e` | End-to-end tests |
+| `mise run lint` / `mise run typecheck` | Linters / type checks, as CI runs them |
+| `mise run db:revision -- -m "<message>"` | Create a migration in the application's series; never call `alembic revision` directly (ADR-0011) |
+| `mise run generate:client` | Regenerate the frontend API client after any API change (ADR-0029) |
+
+Commits inside a branch may hold failing tests. Before proposing a pull request, `lint`, `typecheck`, `test` and, for frontend changes, `test:web` pass (ADR-0036).
+
+## Checks
+
+### Fast: run after every change
+- Format: applied by the `pre-commit` hook
+- Lint and architecture: `mise run lint`
+- Typecheck: `mise run typecheck`
+- Tests related to changed files: `mise run test:unit`; `mise run test:web` for frontend changes
+
+### Tests
+- Unit: `mise run test:unit`
+- Backend, unit and integration: `mise run test` (prerequisite: `mise run services:test`)
+- Storage, once file storage is built: `mise run test:storage`
+- Frontend: `mise run test:web`
+- E2E: `mise run e2e`
+- Coverage: no command yet
+- Base branch: `main`
+- CI runs the full suite on PRs: no (end-to-end tests run only in the merge queue)
+
+## Where things are
+
+- `backend/src/app/`: three levels, each using only the ones below it (ADR-0003). `core/`: infrastructure, no business table. `platform/<name>/`: shared capabilities (organizations, accounts, audit, files, tasks), used only through their `api.py`. `features/<feature>/`: one folder per business feature (router, service, models, schemas); a feature never imports another feature, and cross-feature flows go in `workflows/`.
+- `packages/auth/`: the authentication package, versioned separately, with its own security tests (ADR-0046). Change it only for authentication work.
+- `frontend/src/features/<feature>/`, `frontend/src/routes/`; the generated client in `frontend/src/lib/api/` is never edited by hand.
+- `CONTRIBUTING.md`: branches, pull requests, and the formats of specs, reports and decisions; read it before opening a pull request. `docs/conventions.md`: coding conventions; read it before writing code. `docs/architecture.md`: the levels and their boundaries. `docs/specs/<CODE>-<slug>.md`: optional feature specs, from `docs/specs/_template.md`.
+- `docs/adr/README.md`: index of every technical decision. `docs/default-content.md`: what the product ships by default (pages, flows, legal pages). `docs/glossary.md`: one name per concept; use its names in code, API, interface and docs, and add a new concept there first (ADR-0090). A person's registration is an *account*, never a *user*; write US English.
+- `docs/implementation-checklist.md`: points that are decided and easy to get wrong in code; read the part that matches the work in hand. `docs/README.md`: one line per document of `docs/`.
+- `docs/reports/`: optional reports (`<task ID>.md`, or `<CODE>/S<n>_<task ID>.md` for a spec slice; task ID like `2026-12-04-0915Z_12_sorting`), for a pull request whose reasoning the code and spec do not show; when there is one, it follows the template (ADR-0048).
+- `.agents/skills/`: skills shared by the project, one folder per skill with its `SKILL.md`; put project skills here and nowhere else. `.claude/skills` links to it for Claude Code (ADR-0004).
+
+**To add an entity, start from `features/items/`**, the reference implementation: organization scoping, permissions, pagination, sorting, concurrency, attachments and tests at every level. Copy its patterns rather than inventing new ones.
+
+## Rules
+
+1. **Organization data.** Every organization-owned table has `organization_id`, references between such tables are composite foreign keys, and uniqueness is per organization (ADR-0044). The only exception is `audit_events`, deliberately without foreign keys and with an optional organization (ADR-0077). Routes live under `/api/orgs/{organization_id}/…` and go through the `OrganizationContext` dependency, which checks membership; services receive that context as an argument (ADR-0054).
+2. **Permissions** go through `can()` (ADR-0045). A resource of another organization returns 404, not 403.
+3. **Validation.** Data is parsed into typed, immutable objects at every trust boundary (requests, task arguments, webhooks, external responses, imports, settings JSONB). Permissions, quotas and states are checked again when the operation happens (ADR-0047).
+4. **Async and transactions.** Database work happens only inside `async with unit_of_work(...)`, which commits before the response and re-checks session and membership when it opens; never a session from a `yield` dependency. No external I/O inside a block: read, close, call, then open a second block to write; synchronous I/O goes to a thread, substantial pure-Python computation to a process or worker; relationships are `lazy="raise"` (ADR-0009). A streaming response checks permissions before sending, keeps no transaction open while emitting, and stops when the client disconnects (ADR-0009).
+5. **The database is the last guard.** Uniqueness and integrity are constraints; a uniqueness violation becomes `409`, an unknown reference `422`. Updates are atomic SQL, not read-then-write (ADR-0069).
+6. **External services** are called through one adapter per service, with explicit timeouts and bounded retries (stamina), never from a transaction (ADR-0065). Webhooks are verified, stored, deduplicated and processed by a task (ADR-0066).
+7. **Background work** goes through the task interface; every task is idempotent and enqueued in the business transaction (ADR-0052, ADR-0053).
+8. **Files** go through `FileStorage` and the `files` table; never ad hoc storage (ADR-0055–ADR-0059).
+9. **API contract.** Cursor pagination (ADR-0060); allow-listed sort and filters (ADR-0061); `PATCH` with merge semantics, no `PUT` to update a resource (ADR-0062; raw file content uses `PUT`, ADR-0058); RFC 3339 UTC instants with six fractional digits, written by the shared serializer, decimals and money as strings (ADR-0063); snake_case fields (ADR-0064); `ETag`/`If-Match` on human-edited resources (ADR-0067); `Idempotency-Key` on sensitive creations (ADR-0068). An API change stays compatible with the previous release's frontend: add first, remove one release later (ADR-0082). Errors are RFC 9457 problem details built from the public code registry; never copy an exception message, a submitted value or Pydantic's context into a response (ADR-0083).
+10. **Migrations.** Every schema change has an Alembic migration with a working downgrade; migrations run with `alembic upgrade heads` (ADR-0011). Production rules (ADR-0075): a destructive change ships one release after the code stops using what it removes; renames stay in the model, not the database; one sensitive operation per revision; `CONCURRENTLY` in its own replayable revision; data backfills are batch tasks, never migrations.
+11. **Tests.** A bug fix starts with a test that reproduces it. A test covering a spec requirement carries its ID in exact form: `@pytest.mark.req("RFD-R1")` in pytest, `it("RFD-R1: …")` in Vitest and Playwright (ADR-0030). Never assume generated IDs. Tests needing real commits carry `real_commit`, S3 tests carry `storage_s3` (ADR-0031, ADR-0057).
+12. **Configuration.** Only `.env.example` is committed; secrets and personal data never reach logs (ADR-0050). Ports, Compose project name, database names and storage folders come from configuration, never hard-coded (ADR-0035).
+13. **Translation.** No visible text written directly in the code: use a Paraglide message (frontend) or a gettext string (emails). Add the French draft translation in the same change as the English text; translate complete sentences, never fragments. Pass the application's language explicitly to `Intl` (ADR-0076).
+14. **New tool, library or pattern** not covered by a decision: propose a decision first (next free number in `docs/adr/README.md`), do not add it silently (ADR-0005).
+15. **Commits and pull requests** follow `CONTRIBUTING.md`: read it before your first commit. Every commit stays in `main` for good, with a title and a body saying what and why. Pull requests merge with merge commits; never squash, and never rebase or force-push a published branch (ADR-0048).
+16. **Audit.** A sensitive action (membership, organization, export, account deletion, operations) writes its `audit_events` record in the same transaction, with a declared action code and only that code's allowed details. Personal data is referenced by identifier, never copied. A new sensitive action adds its code and a test that the event is written and rolled back with the action (ADR-0077).
+17. **Security findings.** Never disable a security check to get a PR through. A justified exception goes in the tool's exception file with its scope, reason and expiry date (ADR-0078). GitHub Actions are referenced by full commit SHA.
+18. **Retention.** A new table declares its retention or lifecycle in the retention registry, in the same change. Expiry is checked when data is read, never left to the purge (ADR-0079).
+19. **Long tasks** check for abort requests between steps, so a worker can stop within its shutdown timeout (ADR-0080).
+20. **Feature flags.** Unfinished work merges behind a release flag declared in the backend's flag list, off by default. Check it only at the edge: a route dependency answering 404, hidden routes and menu entries; the core receives the decision as an argument. Never put a migration or a data format behind a flag. Mark every line that exists only for the flag with `FLAG-CLEANUP(<name>): <what to remove>`, and add a test with the flag off (ADR-0089).
+21. **Errors.** A business outcome a caller handles on purpose is returned, as a frozen dataclass in a union return type (`Refund | RefundExceedsPayment`), handled with `match` and `assert_never`; a bug, outage or timeout is raised and handled once at the edge. A service takes its decisions before its first write, so a returned outcome leaves nothing to undo. Route dependencies and frontend data fetching raise (ADR-0091).
+
+When a rule seems to conflict with the task, stop and ask rather than choosing silently.
+
+This list is deliberately short. What it leaves out is in the decision records; tools, tests and CI check what they can (ADR-0004).
+
+## Checked automatically (not repeated above)
+
+Feature boundaries (Import Linter in the backend, dependency-cruiser in the frontend); naming and complexity (Ruff, Biome); no bare, catch-all or silent `except` (Ruff); banned alternatives to the one way of doing common things (Ruff, Biome, Import Linter); TODOs citing a ticket and docstrings on public interfaces (Ruff); strict types (mypy, `tsc`); formatting; generated client freshness; migrations in sync with models (`alembic check`); membership check on every organization route (generic test); append-only audit table (privilege test); every table declared in the retention registry (test, ADR-0079); security checks: Ruff `S`, Gitleaks, OSV-Scanner, zizmor, Trivy and CodeQL when applicable (ADR-0078); unique ADR numbers (CI, ADR-0005); PR title format and the absence of attribution lines, and the format of a report when there is one (CI); every declared flag has its `FLAG-CLEANUP` comments and every comment names a declared flag (CI, ADR-0089).

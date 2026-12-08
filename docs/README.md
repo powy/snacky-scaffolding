@@ -1,0 +1,15 @@
+# Documentation
+
+One line per document. How to work in the repository (commands, structure, rules) is in [AGENTS.md](../AGENTS.md) and [CONTRIBUTING.md](../CONTRIBUTING.md), at the root.
+
+| Document | What it holds |
+| --- | --- |
+| [adr/](adr/README.md) | Architecture Decision Records: every technology and architecture choice, one file per decision, with an index by topic |
+| [architecture.md](architecture.md) | The levels of the code, who may use what, and the tools that check it |
+| [conventions.md](conventions.md) | Coding conventions; read before writing code |
+| [default-content.md](default-content.md) | What the project ships by default: pages, flows, example code, legal pages |
+| [glossary.md](glossary.md) | One name per concept, used in code, database, API, interface and documents |
+| [implementation-checklist.md](implementation-checklist.md) | Points that are decided and easy to get wrong in code; read the part that matches the work in hand |
+| [reports/](reports/README.md) | Optional pull-request reports, and their template |
+| [specs/](specs/_template.md) | Optional feature specs, and their template |
+| [starting-a-project.md](starting-a-project.md) | The steps to start a new project from this foundation; deleted in that project, with this line |

@@ -1,0 +1,42 @@
+name: PR checks
+
+# The project's own checks on pull-request text. No third-party action and no token:
+# the title, description and branch name are untrusted text, so they reach the shell
+# only through environment variables, never as ${{ }} inside run:.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-text:
+    # Merge-queue pull requests carry the queue's own title (Mergify's default branch prefix;
+    # GitHub's native queue runs the merge_group event, which this workflow does not listen to).
+    if: ${{ !startsWith(github.head_ref, 'mergify/merge-queue/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Title follows Conventional Commits
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|refactor|perf|test|docs|build|ci|chore|revert)(\([a-z0-9][a-z0-9-]*\))?!?: [^ ].*$'
+          if ! printf '%s' "$TITLE" | grep -Eq "$pattern"; then
+            echo "::error::The PR title must look like 'type(scope): what this PR does', for example 'feat(items): add sorting'. Types: feat fix refactor perf test docs build ci chore revert. See CONTRIBUTING.md."
+            exit 1
+          fi
+
+      - name: No tool attribution lines
+        # Renovate writes its own descriptions (release notes, a generated-by footer): it is exempt (ADR-0038),
+        # recognized by its account, never by its text.
+        if: ${{ github.event.pull_request.user.login != 'renovate[bot]' }}
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s\n%s\n' "$TITLE" "$BODY" | grep -Eiq 'co-authored-by:.*(claude|anthropic|copilot|cursor|codex|openai|gemini|devin)|generated (with|by) .*(claude|copilot|cursor|codex|chatgpt|gemini|devin)'; then
+            echo "::error::Remove tool attribution lines (Co-Authored-By for a tool, \"Generated with…\") from the title and description. See CONTRIBUTING.md."
+            exit 1
+          fi
