@@ -12,7 +12,7 @@
 
 **Justification.** uv replaces pip, venv, pip-tools and pyenv with one fast tool, with the same commands on every platform. The vendor risk is limited but real: `pyproject.toml` is standard and portable, while `uv.lock` and uv commands are not directly interchangeable with other tools. The interpreter is pinned exactly with `.python-version`; the `requires-python` range in `pyproject.toml` only states compatibility.
 
-**Version: at least 3.14, written in one place.** As for PostgreSQL (ADR-0007), the register states a minimum and each project has one number, in `.python-version`, set at its start to the current stable version, at least the minimum. uv reads `.python-version` from the folder of each Python project, not from the repository root: the repository holds one file per Python project, and a test keeps them equal. Moving to a newer version later is each project's decision.
+**Version: at least 3.14, one number checked by a test.** As for PostgreSQL (ADR-0007), the register states a minimum and each project has one number, in `.python-version`, set at its start to the current stable version, at least the minimum. uv reads `.python-version` from the folder of each Python project, not from the repository root: the repository holds one file per Python project, and a test keeps them equal. Moving to a newer version later is each project's decision.
 
 | Option | Pros | Cons |
 | --- | --- | --- |
