@@ -16,6 +16,13 @@ dev = [
 # No importable package yet: this project holds tests only.
 package = false
 
+[tool.mypy]
+strict = true
+# Two checks that strict leaves out (ADR-0014).
+warn_unreachable = true
+enable_error_code = ["ignore-without-code"]
+files = ["tests"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config"]
