@@ -12,16 +12,16 @@ dev = [
   "ruff==0.17.6",
 ]
 
-[tool.uv]
-# No importable package yet: this project holds tests only.
-package = false
+[build-system]
+requires = ["uv_build==0.13.13"]
+build-backend = "uv_build"
 
 [tool.mypy]
 strict = true
 # Strict mode (ADR-0014), plus two checks it leaves out.
 warn_unreachable = true
 enable_error_code = ["ignore-without-code"]
-files = ["tests"]
+files = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

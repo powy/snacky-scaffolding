@@ -8,6 +8,8 @@ line-length = 100
 # Ruff also formats the Python samples inside Markdown files. The samples of the decision
 # records are illustrations, aligned by hand: they are left as written.
 extend-exclude = ["*.md"]
+# Where the repository's own packages are, so their imports are sorted as first-party.
+src = ["scripts/src"]
 
 [lint]
 select = [
