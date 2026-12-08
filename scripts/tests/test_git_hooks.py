@@ -1,14 +1,13 @@
 """The git hooks of `lefthook.yml`, run by Git itself in a temporary repository (ADR-0036).
 
 Each test makes a real commit or push in a copy of the repository's configuration, with the
-hooks installed by lefthook. The tools are the pinned ones; the Python environment is the
-one these tests run in.
+hooks installed by lefthook. The tools are the pinned ones; uv builds each copy its own
+Python environment from its cache.
 """
 
 import os
 import shutil
 import subprocess
-import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -108,8 +107,8 @@ def repository(repository_root: Path, tmp_path: Path) -> TemporaryRepository:
         # mise refuses a configuration file it was not told to trust.
         "MISE_TRUSTED_CONFIG_PATHS": str(folder),
         "MISE_DATA_DIR": os.environ.get("MISE_DATA_DIR", str(Path.home() / ".local/share/mise")),
-        # The hooks reuse the environment of these tests instead of building one per test.
-        "UV_PROJECT_ENVIRONMENT": sys.prefix,
+        # uv builds the temporary repository its own environment, from its cache: sharing
+        # the one these tests run in would re-install the package from the temporary folder.
         "UV_CACHE_DIR": os.environ.get("UV_CACHE_DIR", str(Path.home() / ".cache/uv")),
         "UV_PYTHON_INSTALL_DIR": os.environ.get(
             "UV_PYTHON_INSTALL_DIR", str(Path.home() / ".local/share/uv/python")
