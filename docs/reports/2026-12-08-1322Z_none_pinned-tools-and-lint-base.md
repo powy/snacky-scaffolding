@@ -3,7 +3,7 @@
 - **Task ID:** 2026-12-08-1322Z_none_pinned-tools-and-lint-base
 - **Spec / slice:** none
 - **Ticket:** none
-- **PR:** to add when the pull request is opened · base: main
+- **PR:** https://github.com/powy/snacky-scaffolding/pull/1 · base: main
 - **Feature flag:** none
 
 ## Context
