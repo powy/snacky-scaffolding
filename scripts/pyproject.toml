@@ -18,7 +18,7 @@ package = false
 
 [tool.mypy]
 strict = true
-# Two checks that strict leaves out (ADR-0014).
+# Strict mode (ADR-0014), plus two checks it leaves out.
 warn_unreachable = true
 enable_error_code = ["ignore-without-code"]
 files = ["tests"]

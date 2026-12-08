@@ -1,6 +1,7 @@
 # Lint and format rules for every Python file of the repository (ADR-0013).
-# The selection is explicit: a rule is added with the decision that asks for it, and
-# `scripts/tests/test_lint_rules.py` holds one deliberate fault per rule.
+# The selection is explicit. E, W, F, I, UP and B are the usual base; every other rule is
+# asked for by a decision record, and `scripts/tests/test_lint_rules.py` holds one
+# deliberate fault for it. A rule added for a decision comes with its fault.
 
 target-version = "py314"
 line-length = 100
@@ -34,9 +35,12 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-# Tests check with assert (ADR-0078), and run the tools they test as subprocesses, with
-# arguments written in the test.
-"**/tests/**" = ["S101", "S603"]
+# Tests check with assert (ADR-0078).
+"**/tests/**" = ["S101"]
+# Exception to a security rule (ADR-0078), for this folder only: its tests run Ruff and mypy
+# as subprocesses, with arguments written in the test and no shell.
+# Expires: 2027-12-09
+"scripts/tests/**" = ["S603"]
 
 [lint.flake8-bandit]
 # By default only `except:` and `except Exception:` count as silent; an error is never

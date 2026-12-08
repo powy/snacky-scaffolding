@@ -48,6 +48,7 @@ run = [
   "mise run seed",
 ]
 # On native Windows, mise runs this instead of `run`: the refusal of ADR-0088
+# (message shortened here; `mise.toml` holds the full one)
 run_windows = [
   "echo This project does not run on native Windows. See docs/adr/0088-development-platforms.md",
   "exit 1",
