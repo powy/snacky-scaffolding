@@ -1,7 +1,8 @@
-"""`main` moves only through the merge queue, one merge commit per pull request (ADR-0043, ADR-0048).
+"""`main` moves only through pull requests; the queue merges them, one merge commit each
+(ADR-0043, ADR-0048, ADR-0093).
 
-Two files hold the rules: `.mergify.yml` for the queue, and `.github/rulesets/main.json`,
-the ruleset of `main` as it is sent to GitHub. These tests keep the two files, and the
+Three files hold the rules: `.mergify.yml` for the queue, and the two rulesets of `main`
+in `.github/rulesets/`, as they are sent to GitHub. These tests keep the files, and the
 names of the checks they wait for, in step with the workflows.
 """
 
@@ -11,13 +12,14 @@ from typing import Any
 
 import pytest
 import yaml
+from workflows import read_workflow, workflow_files
 
 # The checks a pull request needs before it can enter the queue or merge.
 REQUIRED_CHECKS = {"checks", "pr-text"}
-# GitHub's identifiers of the two applications the ruleset names.
+# GitHub's identifiers of the two applications the rulesets name.
 GITHUB_ACTIONS_APPLICATION = 15368
 MERGIFY_APPLICATION = 10562
-QUEUE_BRANCH_PREFIX = "mergify/merge-queue/"
+DEFAULT_BRANCH_ONLY = {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}
 
 
 @pytest.fixture
@@ -36,12 +38,21 @@ def queue_rule(queue_configuration: dict[str, Any]) -> dict[str, Any]:
     return rule
 
 
+def read_ruleset(repository_root: Path, file_name: str) -> dict[str, Any]:
+    ruleset_file = repository_root / ".github" / "rulesets" / file_name
+    ruleset = json.loads(ruleset_file.read_text(encoding="utf-8"))
+    assert isinstance(ruleset, dict)
+    return ruleset
+
+
 @pytest.fixture
-def ruleset(repository_root: Path) -> dict[str, Any]:
-    ruleset_file = repository_root / ".github" / "rulesets" / "main.json"
-    loaded = json.loads(ruleset_file.read_text(encoding="utf-8"))
-    assert isinstance(loaded, dict)
-    return loaded
+def history_ruleset(repository_root: Path) -> dict[str, Any]:
+    return read_ruleset(repository_root, "main-history.json")
+
+
+@pytest.fixture
+def pull_request_ruleset(repository_root: Path) -> dict[str, Any]:
+    return read_ruleset(repository_root, "main-pull-requests.json")
 
 
 def rule_of_type(ruleset: dict[str, Any], rule_type: str) -> dict[str, Any]:
@@ -53,22 +64,14 @@ def rule_of_type(ruleset: dict[str, Any], rule_type: str) -> dict[str, Any]:
 
 
 def conditions(rule: dict[str, Any], name: str) -> set[str]:
-    """Return a list of conditions without the spaces Mergify allows around `=`."""
+    """Return the conditions under `name`, without the spaces Mergify allows around `=`."""
     return {str(condition).replace(" ", "") for condition in rule[name]}
-
-
-def job_names(repository_root: Path) -> set[str]:
-    names: set[str] = set()
-    for workflow_file in (repository_root / ".github" / "workflows").glob("*.y*ml"):
-        workflow = yaml.safe_load(workflow_file.read_text(encoding="utf-8"))
-        names |= {str(job.get("name", job_id)) for job_id, job in workflow["jobs"].items()}
-    return names
 
 
 def test_a_pull_request_enters_the_queue_only_with_the_label_and_green_checks(
     queue_rule: dict[str, Any],
 ) -> None:
-    # The label is added by a person who has read the pull request (ADR-0043).
+    # The label is added by a person who has read the pull request (ADR-0093).
     assert conditions(queue_rule, "queue_conditions") == {
         "base=main",
         "label=queue",
@@ -106,35 +109,46 @@ def test_the_queue_configuration_uses_no_key_mergify_is_removing(
     assert "pull_request_rules" not in queue_configuration
 
 
-def test_the_ruleset_applies_to_the_default_branch_and_is_enforced(
-    ruleset: dict[str, Any],
+def test_the_rulesets_are_the_two_files_these_tests_read(repository_root: Path) -> None:
+    ruleset_files = {
+        ruleset_file.name for ruleset_file in (repository_root / ".github" / "rulesets").iterdir()
+    }
+
+    assert ruleset_files == {"main-history.json", "main-pull-requests.json"}
+
+
+@pytest.mark.parametrize("file_name", ["main-history.json", "main-pull-requests.json"])
+def test_a_ruleset_applies_to_the_default_branch_and_is_enforced(
+    repository_root: Path, file_name: str
 ) -> None:
+    ruleset = read_ruleset(repository_root, file_name)
+
     assert ruleset["target"] == "branch"
     assert ruleset["enforcement"] == "active"
-    assert ruleset["conditions"] == {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}
+    assert ruleset["conditions"] == DEFAULT_BRANCH_ONLY
 
 
-def test_the_ruleset_refuses_a_deletion_and_a_force_push(ruleset: dict[str, Any]) -> None:
-    rule_types = {rule["type"] for rule in ruleset["rules"]}
+def test_nobody_may_delete_or_force_push_main(history_ruleset: dict[str, Any]) -> None:
+    assert {rule["type"] for rule in history_ruleset["rules"]} == {"deletion", "non_fast_forward"}
+    # Not even the queue: it merges, and needs neither.
+    assert history_ruleset["bypass_actors"] == []
 
-    assert {"deletion", "non_fast_forward"} <= rule_types
 
-
-def test_the_ruleset_asks_for_a_pull_request_merged_with_a_merge_commit(
-    ruleset: dict[str, Any],
+def test_main_changes_through_a_pull_request_merged_with_a_merge_commit(
+    pull_request_ruleset: dict[str, Any],
 ) -> None:
-    parameters = rule_of_type(ruleset, "pull_request")["parameters"]
+    parameters = rule_of_type(pull_request_ruleset, "pull_request")["parameters"]
 
     assert parameters["allowed_merge_methods"] == ["merge"]
-    # The author of a pull request cannot approve it, and every pull request has the same
-    # author here: a required approval could never be given.
+    # Where agents push with one person's account, every pull request has that author,
+    # who cannot approve it: a required approval could never be given (ADR-0093).
     assert parameters["required_approving_review_count"] == 0
 
 
-def test_the_ruleset_requires_the_checks_from_github_actions_only(
-    ruleset: dict[str, Any],
+def test_the_checks_are_required_from_github_actions_only(
+    pull_request_ruleset: dict[str, Any],
 ) -> None:
-    parameters = rule_of_type(ruleset, "required_status_checks")["parameters"]
+    parameters = rule_of_type(pull_request_ruleset, "required_status_checks")["parameters"]
 
     # A check of the same name sent by another application could pass in its place.
     assert {
@@ -145,21 +159,43 @@ def test_the_ruleset_requires_the_checks_from_github_actions_only(
     assert parameters["strict_required_status_checks_policy"] is False
 
 
-def test_only_the_queue_is_exempt_from_the_ruleset(ruleset: dict[str, Any]) -> None:
-    assert ruleset["bypass_actors"] == [
+def test_only_the_queue_is_exempt_from_the_pull_request_and_check_rules(
+    pull_request_ruleset: dict[str, Any],
+) -> None:
+    assert {rule["type"] for rule in pull_request_ruleset["rules"]} == {
+        "pull_request",
+        "required_status_checks",
+    }
+    assert pull_request_ruleset["bypass_actors"] == [
         {"actor_id": MERGIFY_APPLICATION, "actor_type": "Integration", "bypass_mode": "exempt"}
     ]
 
 
 def test_every_required_check_is_a_job_of_a_workflow(repository_root: Path) -> None:
-    assert job_names(repository_root) >= REQUIRED_CHECKS
+    job_names = {
+        str(job.get("name", job_id))
+        for workflow_file in workflow_files(repository_root)
+        for job_id, job in read_workflow(workflow_file)["jobs"].items()
+    }
+
+    assert job_names >= REQUIRED_CHECKS
 
 
-def test_the_text_check_skips_the_drafts_of_the_queue(repository_root: Path) -> None:
-    workflow = yaml.safe_load(
-        (repository_root / ".github" / "workflows" / "pr-checks.yml").read_text(encoding="utf-8")
+def test_the_text_check_passes_on_the_drafts_of_the_queue_and_only_there(
+    repository_root: Path,
+) -> None:
+    workflow = read_workflow(repository_root / ".github" / "workflows" / "pr-checks.yml")
+    text_check = workflow["jobs"]["pr-text"]
+
+    # A skipped required check counts as passed, and anyone can name a branch like the
+    # queue's: the job always runs, and its steps are skipped only on a draft opened by
+    # Mergify's account from this repository.
+    assert "if" not in text_check
+    assert text_check["env"]["QUEUE_DRAFT"] == (
+        "${{ startsWith(github.head_ref, 'mergify/merge-queue/')"
+        " && github.event.pull_request.user.login == 'mergify[bot]'"
+        " && github.event.pull_request.head.repo.full_name == github.repository }}"
     )
-
-    assert workflow["jobs"]["pr-text"]["if"] == (
-        f"${{{{ !startsWith(github.head_ref, '{QUEUE_BRANCH_PREFIX}') }}}}"
-    )
+    conditions_of_the_steps = [str(step.get("if", "")) for step in text_check["steps"]]
+    assert conditions_of_the_steps
+    assert all("env.QUEUE_DRAFT != 'true'" in condition for condition in conditions_of_the_steps)

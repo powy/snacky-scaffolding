@@ -12,24 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
+from workflows import read_workflow, workflow_files
 
 from repo_checks.ci_plan import ALL_JOBS
 from repo_checks.ci_verdict import PLANNING_JOB
 
 FINAL_CHECK = "checks"
-
-
-def workflow_files(repository_root: Path) -> list[Path]:
-    """Return every workflow; GitHub runs both `.yml` and `.yaml` files."""
-    workflows_folder = repository_root / ".github" / "workflows"
-    return sorted([*workflows_folder.glob("*.yml"), *workflows_folder.glob("*.yaml")])
-
-
-def read_workflow(workflow_file: Path) -> dict[Any, Any]:
-    workflow = yaml.safe_load(workflow_file.read_text(encoding="utf-8"))
-    assert isinstance(workflow, dict)
-    return workflow
 
 
 def names_in(needs: object) -> set[str]:
