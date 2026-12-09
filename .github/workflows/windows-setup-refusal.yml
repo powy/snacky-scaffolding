@@ -10,17 +10,24 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: windows-setup-refusal-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   setup-is-refused:
-    runs-on: windows-latest
+    name: setup-is-refused
+    runs-on: windows-2025
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # Install mise only, so the next step shows what mise downloads before the refusal.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - name: Install mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.5
           install: false

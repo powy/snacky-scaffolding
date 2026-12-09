@@ -4,16 +4,46 @@ The workflow starts each job only when it is listed here, and the final check re
 same list to know which jobs had to run (`repo_checks.ci_verdict`).
 """
 
+import json
 import sys
+from pathlib import Path
 
 # Every job the workflow may start. The workflow's own two jobs (the one that calls this
 # module, and the final check) always run and are not listed.
 ALL_JOBS = frozenset({"lint", "typecheck", "unit"})
+NO_JOB: frozenset[str] = frozenset()
+
+# The repository's own checks and the tests of its tool configuration.
+CHECKS_JOBS = frozenset({"lint", "typecheck", "unit"})
+CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
+# The lint job holds the workflow scan (ADR-0078).
+WORKFLOW_JOBS = frozenset({"lint"})
+# A change to the workflow that runs the jobs can break any of them.
+CI_WORKFLOW = ".github/workflows/ci.yml"
 
 
 def jobs_for_changed_paths(changed_paths: list[str]) -> frozenset[str]:
     """Return the jobs a change to these paths needs; a path no rule knows needs them all."""
-    raise NotImplementedError
+    jobs: frozenset[str] = NO_JOB
+    for changed_path in changed_paths:
+        jobs |= _jobs_for_path(changed_path)
+    return jobs
+
+
+def _jobs_for_path(changed_path: str) -> frozenset[str]:
+    if (
+        changed_path.startswith("docs/")
+        or changed_path.endswith(".md")
+        or changed_path == "LICENSE"
+    ):
+        return NO_JOB
+    if changed_path == CI_WORKFLOW:
+        return ALL_JOBS
+    if changed_path.startswith(".github/"):
+        return WORKFLOW_JOBS
+    if changed_path.startswith("scripts/") or changed_path in CHECKS_CONFIGURATION_FILES:
+        return CHECKS_JOBS
+    return ALL_JOBS
 
 
 def main(arguments: list[str], changed_paths_text: str) -> int:
@@ -22,7 +52,14 @@ def main(arguments: list[str], changed_paths_text: str) -> int:
     `arguments` holds that file's path; `changed_paths_text` holds the changed paths as
     `git diff --name-only -z` prints them, each ended by a NUL character.
     """
-    raise NotImplementedError
+    changed_paths = [path for path in changed_paths_text.split("\0") if path]
+    jobs = sorted(jobs_for_changed_paths(changed_paths))
+    with Path(arguments[0]).open("a", encoding="utf-8") as output_file:
+        output_file.write(f"jobs={json.dumps(jobs)}\n")
+    sys.stdout.write(
+        f"{len(changed_paths)} changed paths, jobs to run: {', '.join(jobs) or 'none'}\n"
+    )
+    return 0
 
 
 if __name__ == "__main__":

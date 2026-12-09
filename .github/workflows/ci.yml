@@ -1,0 +1,138 @@
+name: CI
+
+# The checks of a pull request (ADR-0037). `changes` lists the jobs the changed paths
+# need; each job starts only when listed; `checks` always runs, reads the result of every
+# other job, and is the one check the merge rules require.
+#
+# To add a job: add it to `ALL_JOBS` and to a path rule in
+# `scripts/src/repo_checks/ci_plan.py`, give it the same `needs` and `if` as the jobs
+# below, and add it to the `needs` of `checks`. The tests of `scripts/` fail otherwise.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      # GitHub checks out the merge of the pull request into its base branch: with two
+      # commits, the first parent of that merge is the base branch.
+      - name: Check out the merge commit and its parents
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      # File names are text a contributor chooses: they reach the script on its standard
+      # input, and only job names are written to the output.
+      - name: List the jobs the changed paths need
+        id: plan
+        run: |
+          git diff --name-only -z HEAD^1 HEAD \
+            | uv run --locked --project scripts python -m repo_checks.ci_plan "$GITHUB_OUTPUT"
+
+  lint:
+    name: lint
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'lint') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      - name: Lint
+        run: mise run lint
+
+  typecheck:
+    name: typecheck
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'typecheck') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      - name: Check the types
+        run: mise run typecheck
+
+  unit:
+    name: unit
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'unit') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      - name: Run the unit tests
+        run: mise run test:unit
+
+  checks:
+    name: checks
+    needs: [changes, lint, typecheck, unit]
+    # Without `always()`, GitHub skips this job when one it depends on fails or is
+    # canceled, and a skipped required check counts as passed.
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      - name: Fail unless every job the change needs succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          JOBS: ${{ needs.changes.outputs.jobs }}
+        run: uv run --locked --project scripts python -m repo_checks.ci_verdict

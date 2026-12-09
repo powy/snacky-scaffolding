@@ -26,7 +26,7 @@
 - **Ruff `S`** detects dangerous Python patterns (shell injection, unsafe deserialization, hard-coded passwords). It does not prove the code is safe. `assert` (S101) is allowed in tests through `per-file-ignores`.
 - **Gitleaks.** The hook is a help, not a guarantee: it can be missing or bypassed. CI therefore scans every commit of the PR, since a secret added then removed stays in the history. CI runs after the secret has reached the server: a real leak is answered by revoking or rotating the secret, not only by deleting the line. The pinned binary is run directly; the official GitHub action requires a license key for organization repositories.
 - **OSV-Scanner** reports what is vulnerable today, even when no update exists yet. Renovate (ADR-0038) keeps dependencies up to date; the two are complementary.
-- **zizmor** checks the workflows themselves, which run with access to the repository.
+- **zizmor** checks the workflows themselves, which run with access to the repository. It runs at its strictest level (`--pedantic`): at the default one it says nothing of `permissions: write-all` in a workflow that runs on pull requests. It reads the files only (`--offline`), so it needs no token.
 - **Trivy** scans the image actually deployed, not only the source. Grype is a direct replacement if needed.
 - **CodeQL** is free on public repositories. On a private repository it requires a paid GitHub plan, so the foundation does not depend on it.
 - GitHub secret scanning and push protection are free on public repositories and paid on private ones: a bonus when available, never a dependency.
