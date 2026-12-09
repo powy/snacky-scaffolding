@@ -147,3 +147,10 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           JOBS: ${{ needs.changes.outputs.jobs }}
         run: uv run --locked --no-dev --project scripts python -m repo_checks.ci_verdict
+
+      # Here because this job runs for every change, documents included, and again on the
+      # merge queue's draft: two pull requests that each take the next free number are
+      # both green alone, and only the combined code shows the duplicate (ADR-0005).
+      - name: Every decision record has its own number
+        if: ${{ always() }}
+        run: uv run --locked --no-dev --project scripts python -m repo_checks.record_numbers docs/adr

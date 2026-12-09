@@ -32,9 +32,9 @@ def jobs_for_changed_paths(changed_paths: list[str]) -> frozenset[str]:
 
 def _jobs_for_path(changed_path: str) -> frozenset[str]:
     # Documents are named here, so the safe default below does not cover them. The checks
-    # that read documents (record numbers, report format) run in `pr-checks.yml`, which
-    # starts on every pull request; a job of this workflow that reads documents must change
-    # this rule when it is added.
+    # that read documents run where every pull request passes: record numbers in the final
+    # check of this workflow, the report format in `pr-checks.yml`. A planned job that
+    # reads documents must change this rule when it is added.
     if (
         changed_path.startswith("docs/")
         or changed_path.endswith(".md")

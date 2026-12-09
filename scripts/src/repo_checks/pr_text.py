@@ -4,6 +4,7 @@ The title and description become the merge commit on `main`. They are untrusted 
 workflow passes them in environment variables, and nothing here runs or evaluates them.
 """
 
+import os
 import re
 import sys
 from collections.abc import Mapping
@@ -120,7 +121,11 @@ def _report_text(repository_root: Path, report_path: str) -> str | None:
     if _task_id_of_report_at(report_path) is None:
         return None
     report_file = repository_root / report_path
-    return report_file.read_text(encoding="utf-8") if report_file.is_file() else None
+    if not report_file.is_file():
+        return None
+    # A byte-order mark is not part of the text; bytes that are not UTF-8 are kept as
+    # replacement characters, so the header check answers instead of a traceback.
+    return report_file.read_text(encoding="utf-8-sig", errors="replace")
 
 
 def main(environment: Mapping[str, str], repository_root: Path) -> int:
@@ -139,7 +144,8 @@ def main(environment: Mapping[str, str], repository_root: Path) -> int:
     for report_path in report_paths_linked_in(text.description):
         problems.extend(problems_in_report(report_path, _report_text(repository_root, report_path)))
     for problem in problems:
-        sys.stderr.write(f"pull request text: {problem}\n")
+        # `::error::` shows the sentence on the pull request's page, not only in the log.
+        sys.stderr.write(f"::error::pull request text: {problem}\n")
     if problems:
         sys.stderr.write("See CONTRIBUTING.md.\n")
         return 1
@@ -148,6 +154,4 @@ def main(environment: Mapping[str, str], repository_root: Path) -> int:
 
 
 if __name__ == "__main__":
-    import os
-
     sys.exit(main(os.environ, Path.cwd()))
