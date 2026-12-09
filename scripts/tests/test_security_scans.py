@@ -1,0 +1,271 @@
+"""The security scans of a pull request: secrets and dependencies (ADR-0078, ADR-0092).
+
+The secret scan reads every commit the pull request introduces, since a secret added then
+removed stays in the history. The dependency scan reads every lockfile, for known
+vulnerabilities and for licenses outside the accepted list (ADR-0039).
+"""
+
+import os
+import shutil
+import subprocess
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+from workflows import read_workflow
+
+COMMIT_SCAN = "scan:pull-request-secrets"
+DEPENDENCY_SCAN = "scan:dependencies"
+# Fake, never a real credential: it only has the form of a GitHub token. Written in parts,
+# so that this file itself holds nothing a scanner reports.
+SCANNER_BAIT = "ghp_" + "R8kqZ3vN1xW5tY7uB2" + "mC4dF6gH9jL0pQsEaX"
+# What a decision accepts: permissive licenses, and MPL-2.0, whose obligations stop at
+# the files of the dependency itself.
+ACCEPTED_LICENSES = {
+    "0BSD",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "PSF-2.0",
+    "Python-2.0",
+}
+LOCKFILE_NAMES = {"uv.lock", "pnpm-lock.yaml"}
+
+
+@pytest.fixture(scope="module")
+def tasks(repository_root: Path) -> dict[str, Any]:
+    configuration = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))
+    declared_tasks = configuration["tasks"]
+    assert isinstance(declared_tasks, dict)
+    return declared_tasks
+
+
+def commands_of(task: dict[str, Any]) -> list[str]:
+    run = task["run"]
+    return [run] if isinstance(run, str) else list(run)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    exit_code: int
+    output: str
+
+
+@dataclass(frozen=True)
+class PullRequestCheckout:
+    """A repository checked out as CI does for a pull request: on the merge commit."""
+
+    folder: Path
+    environment: dict[str, str]
+
+    def run(self, *command: str) -> Outcome:
+        program = shutil.which(command[0], path=self.environment["PATH"])
+        assert program is not None, f"{command[0]} is not installed"
+        completed = subprocess.run(
+            [program, *command[1:]],
+            cwd=self.folder,
+            env=self.environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return Outcome(completed.returncode, completed.stdout + completed.stderr)
+
+    def git(self, *arguments: str) -> None:
+        outcome = self.run("git", *arguments)
+        assert outcome.exit_code == 0, outcome.output
+
+    def commit(self, file_path: str, content: str | None, title: str) -> None:
+        target = self.folder / file_path
+        if content is None:
+            target.unlink()
+        else:
+            target.write_text(content, encoding="utf-8")
+        self.git("add", "--all")
+        self.git("commit", "--message", f"{title}\n\nFor the scan to read.\n")
+
+
+@pytest.fixture
+def checkout(repository_root: Path, tmp_path: Path) -> PullRequestCheckout:
+    folder = tmp_path / "repository"
+    folder.mkdir()
+    shutil.copyfile(repository_root / "mise.toml", folder / "mise.toml")
+    environment = dict(os.environ) | {
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_SYSTEM": os.devnull,
+        "GIT_AUTHOR_NAME": "Ada Lovelace",
+        "GIT_AUTHOR_EMAIL": "ada@example.org",
+        "GIT_COMMITTER_NAME": "Ada Lovelace",
+        "GIT_COMMITTER_EMAIL": "ada@example.org",
+        "MISE_TRUSTED_CONFIG_PATHS": str(folder),
+    }
+    repository = PullRequestCheckout(folder, environment)
+    repository.git("init", "--initial-branch", "main")
+    repository.git("add", "--all")
+    repository.git("commit", "--message", "build: add the configuration\n\nThe base.\n")
+    repository.git("switch", "--create", "feat/example")
+    return repository
+
+
+def merge_into_main(checkout: PullRequestCheckout) -> None:
+    checkout.git("switch", "main")
+    checkout.git("merge", "--no-ff", "--message", "Merge the pull request", "feat/example")
+
+
+def test_a_pull_request_without_secret_passes(checkout: PullRequestCheckout) -> None:
+    checkout.commit("notes.md", "Nothing to hide.\n", "docs: add notes")
+    merge_into_main(checkout)
+
+    outcome = checkout.run("mise", "run", COMMIT_SCAN)
+
+    assert outcome.exit_code == 0, outcome.output
+
+
+def test_a_secret_added_then_removed_in_the_pull_request_is_found_and_not_printed(
+    checkout: PullRequestCheckout,
+) -> None:
+    checkout.commit("settings.env", f"TOKEN={SCANNER_BAIT}\n", "feat: add settings")
+    checkout.commit("settings.env", None, "fix: remove the settings")
+    merge_into_main(checkout)
+
+    outcome = checkout.run("mise", "run", COMMIT_SCAN)
+
+    assert outcome.exit_code != 0
+    assert "leaks found: 1" in outcome.output
+    assert SCANNER_BAIT not in outcome.output
+
+
+def test_a_secret_already_in_the_base_branch_is_not_this_pull_request_s(
+    checkout: PullRequestCheckout,
+) -> None:
+    checkout.git("switch", "main")
+    checkout.commit("old.env", f"TOKEN={SCANNER_BAIT}\n", "feat: an older change")
+    checkout.git("switch", "feat/example")
+    checkout.commit("notes.md", "Nothing to hide.\n", "docs: add notes")
+    merge_into_main(checkout)
+
+    outcome = checkout.run("mise", "run", COMMIT_SCAN)
+
+    assert outcome.exit_code == 0, outcome.output
+
+
+def test_the_secret_scan_fails_when_the_checkout_is_not_a_merge(
+    checkout: PullRequestCheckout,
+) -> None:
+    # Without the pull request's commits there is nothing to read: the scan must not pass.
+    checkout.commit("notes.md", "Nothing to hide.\n", "docs: add notes")
+
+    outcome = checkout.run("mise", "run", COMMIT_SCAN)
+
+    assert outcome.exit_code != 0
+
+
+def test_an_inline_allow_comment_does_not_hide_a_secret_from_the_scan(
+    tasks: dict[str, Any],
+) -> None:
+    assert any("--ignore-gitleaks-allow" in command for command in commands_of(tasks[COMMIT_SCAN]))
+
+
+def test_the_secret_scan_never_asks_a_live_service(tasks: dict[str, Any]) -> None:
+    # A scanner that sends what it finds to the network is a leak of its own (ADR-0092).
+    assert all("--validation" not in command for command in commands_of(tasks[COMMIT_SCAN]))
+
+
+def dependency_scan_command(tasks: dict[str, Any]) -> str:
+    scanner_commands = [
+        command for command in commands_of(tasks[DEPENDENCY_SCAN]) if "osv-scanner" in command
+    ]
+    assert len(scanner_commands) == 1
+    return scanner_commands[0]
+
+
+def test_the_dependency_scan_reads_every_lockfile_of_the_repository(
+    repository_root: Path, tasks: dict[str, Any]
+) -> None:
+    tracked_files = subprocess.run(
+        [str(shutil.which("git")), "ls-files"],
+        cwd=repository_root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    lockfiles = {path for path in tracked_files if Path(path).name in LOCKFILE_NAMES}
+    command = dependency_scan_command(tasks)
+
+    assert lockfiles
+    assert {
+        word.removeprefix("--lockfile=") for word in command.split() if "--lockfile" in word
+    } == lockfiles
+
+
+def test_the_dependency_scan_refuses_a_license_outside_the_accepted_list(
+    tasks: dict[str, Any],
+) -> None:
+    license_options = [
+        word for word in dependency_scan_command(tasks).split() if word.startswith("--licenses")
+    ]
+
+    assert len(license_options) == 1
+    assert set(license_options[0].removeprefix("--licenses=").split(",")) == ACCEPTED_LICENSES
+
+
+def test_the_dependency_scan_uses_the_one_exception_file(tasks: dict[str, Any]) -> None:
+    assert "--config=osv-scanner.toml" in dependency_scan_command(tasks).split()
+
+
+def test_the_scanner_is_pinned(repository_root: Path) -> None:
+    configuration = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))
+
+    assert configuration["tools"]["osv-scanner"] == "2.7.1"
+
+
+@pytest.fixture(scope="module")
+def security_job(repository_root: Path) -> dict[str, Any]:
+    workflow = read_workflow(repository_root / ".github" / "workflows" / "ci.yml")
+    job = workflow["jobs"]["security"]
+    assert isinstance(job, dict)
+    return job
+
+
+def test_the_security_job_checks_out_every_commit_of_the_pull_request(
+    security_job: dict[str, Any],
+) -> None:
+    checkouts = [
+        step for step in security_job["steps"] if "actions/checkout" in step.get("uses", "")
+    ]
+
+    assert len(checkouts) == 1
+    # Zero means the whole history: the commits of the pull request are in it.
+    assert checkouts[0]["with"]["fetch-depth"] == 0
+    assert checkouts[0]["with"]["persist-credentials"] is False
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"mise run {COMMIT_SCAN}",
+        f"mise run {DEPENDENCY_SCAN}",
+        "python -m repo_checks.exception_dates .",
+    ],
+)
+def test_the_security_job_runs_each_scan_even_when_another_failed(
+    security_job: dict[str, Any], command: str
+) -> None:
+    steps = [step for step in security_job["steps"] if command in str(step.get("run", ""))]
+
+    assert len(steps) == 1
+    # One run shows every finding; a failed step still fails the job.
+    assert steps[0]["if"] == "${{ !cancelled() }}"
+
+
+def test_the_security_job_gets_no_secret_and_no_write_access(
+    security_job: dict[str, Any],
+) -> None:
+    assert "permissions" not in security_job
+    assert "secrets." not in str(security_job)

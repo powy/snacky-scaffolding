@@ -1,7 +1,9 @@
 """CI starts the jobs a change needs, and no other (ADR-0037).
 
-A change to documents needs no job. A path no rule knows needs every job: a new kind of
-file is checked by everything until a rule says which jobs it concerns.
+A change to documents needs the security job only: a secret can sit in any file, and a
+newly published advisory concerns every pull request (ADR-0078). A path no rule knows
+needs every job: a new kind of file is checked by everything until a rule says which
+jobs it concerns.
 """
 
 import json
@@ -12,10 +14,13 @@ import pytest
 from repo_checks.ci_plan import ALL_JOBS, jobs_for_changed_paths, main
 
 
+def test_no_changed_path_needs_no_job() -> None:
+    assert jobs_for_changed_paths([]) == frozenset()
+
+
 @pytest.mark.parametrize(
     "changed_paths",
     [
-        pytest.param([], id="no path"),
         pytest.param(["docs/adr/0037-ci-execution-platform.md"], id="a decision record"),
         pytest.param(["README.md", "AGENTS.md", "CONTRIBUTING.md"], id="root documents"),
         pytest.param(["LICENSE"], id="the license"),
@@ -24,8 +29,8 @@ from repo_checks.ci_plan import ALL_JOBS, jobs_for_changed_paths, main
         pytest.param(["scripts/README.md"], id="a document inside a code folder"),
     ],
 )
-def test_a_change_to_documents_needs_no_job(changed_paths: list[str]) -> None:
-    assert jobs_for_changed_paths(changed_paths) == frozenset()
+def test_a_change_to_documents_needs_the_security_job_only(changed_paths: list[str]) -> None:
+    assert jobs_for_changed_paths(changed_paths) == {"security"}
 
 
 @pytest.mark.parametrize(
@@ -43,7 +48,7 @@ def test_a_change_to_documents_needs_no_job(changed_paths: list[str]) -> None:
 def test_a_change_to_the_checks_or_their_configuration_needs_every_python_job(
     changed_path: str,
 ) -> None:
-    assert jobs_for_changed_paths([changed_path]) == {"lint", "typecheck", "unit"}
+    assert jobs_for_changed_paths([changed_path]) == {"lint", "typecheck", "unit", "security"}
 
 
 @pytest.mark.parametrize(
@@ -56,7 +61,7 @@ def test_a_change_to_the_checks_or_their_configuration_needs_every_python_job(
 )
 def test_a_change_to_another_workflow_needs_the_lint_and_unit_jobs(changed_path: str) -> None:
     # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
-    assert jobs_for_changed_paths([changed_path]) == {"lint", "unit"}
+    assert jobs_for_changed_paths([changed_path]) == {"lint", "unit", "security"}
 
 
 @pytest.mark.parametrize(
@@ -77,7 +82,11 @@ def test_a_path_no_rule_knows_needs_every_job(changed_path: str) -> None:
 def test_the_jobs_of_every_changed_path_are_added_up() -> None:
     changed_paths = ["docs/glossary.md", ".github/workflows/pr-checks.yml", "ruff.toml"]
 
-    assert jobs_for_changed_paths(changed_paths) == {"lint", "typecheck", "unit"}
+    assert jobs_for_changed_paths(changed_paths) == {"lint", "typecheck", "unit", "security"}
+
+
+def test_every_job_the_workflow_may_start_is_known() -> None:
+    assert ALL_JOBS == {"lint", "typecheck", "unit", "security"}
 
 
 def test_one_unknown_path_among_documents_needs_every_job() -> None:
@@ -95,16 +104,16 @@ def test_the_jobs_are_written_for_github_as_a_sorted_json_list(tmp_path: Path) -
     assert earlier_line == "earlier=value"
     name, _, value = jobs_line.partition("=")
     assert name == "jobs"
-    assert json.loads(value) == ["lint", "typecheck", "unit"]
+    assert json.loads(value) == ["lint", "security", "typecheck", "unit"]
 
 
-def test_a_change_to_documents_writes_an_empty_list(tmp_path: Path) -> None:
+def test_a_change_to_documents_writes_the_security_job_alone(tmp_path: Path) -> None:
     output_file = tmp_path / "github-output"
 
     exit_code = main([str(output_file)], "docs/glossary.md\0")
 
     assert exit_code == 0
-    assert output_file.read_text(encoding="utf-8") == "jobs=[]\n"
+    assert output_file.read_text(encoding="utf-8") == 'jobs=["security"]\n'
 
 
 @pytest.mark.parametrize("changed_paths_text", ["", "\0"])
