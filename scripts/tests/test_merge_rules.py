@@ -1,9 +1,10 @@
 """`main` moves only through pull requests; the queue merges them, one merge commit each
 (ADR-0043, ADR-0048, ADR-0093).
 
-Three files hold the rules: `.mergify.yml` for the queue, and the two rulesets of `main`
+Three files hold these rules: `.mergify.yml` for the queue, and two rulesets of `main`
 in `.github/rulesets/`, as they are sent to GitHub. These tests keep the files, and the
-names of the checks they wait for, in step with the workflows.
+names of the checks they wait for, in step with the workflows. A third ruleset, on code
+scanning alerts, has its tests in `test_codeql_workflow.py`.
 """
 
 import json
@@ -109,15 +110,22 @@ def test_the_queue_configuration_uses_no_key_mergify_is_removing(
     assert "pull_request_rules" not in queue_configuration
 
 
-def test_the_rulesets_are_the_two_files_these_tests_read(repository_root: Path) -> None:
+def test_the_rulesets_are_the_files_the_tests_read(repository_root: Path) -> None:
     ruleset_files = {
         ruleset_file.name for ruleset_file in (repository_root / ".github" / "rulesets").iterdir()
     }
 
-    assert ruleset_files == {"main-history.json", "main-pull-requests.json"}
+    # The third is read by `test_codeql_workflow.py`.
+    assert ruleset_files == {
+        "main-history.json",
+        "main-pull-requests.json",
+        "main-code-scanning.json",
+    }
 
 
-@pytest.mark.parametrize("file_name", ["main-history.json", "main-pull-requests.json"])
+@pytest.mark.parametrize(
+    "file_name", ["main-history.json", "main-pull-requests.json", "main-code-scanning.json"]
+)
 def test_a_ruleset_applies_to_the_default_branch_and_is_enforced(
     repository_root: Path, file_name: str
 ) -> None:
