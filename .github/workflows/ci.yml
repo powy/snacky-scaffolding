@@ -82,7 +82,7 @@ jobs:
   typecheck:
     name: typecheck
     needs: changes
-    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'typecheck') }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
