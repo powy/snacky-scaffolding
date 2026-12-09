@@ -11,12 +11,19 @@ on:
 permissions:
   contents: read
 
+# An edit of the title starts a new run: the one reading the older text is stopped.
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   pr-text:
+    name: pr-text
     # Merge-queue pull requests carry the queue's own title (Mergify's default branch prefix;
     # GitHub's native queue runs the merge_group event, which this workflow does not listen to).
     if: ${{ !startsWith(github.head_ref, 'mergify/merge-queue/') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Title follows Conventional Commits
         env:

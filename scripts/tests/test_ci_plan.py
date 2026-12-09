@@ -1,0 +1,133 @@
+"""CI starts the jobs a change needs, and no other (ADR-0037).
+
+A change to documents needs no job. A path no rule knows needs every job: a new kind of
+file is checked by everything until a rule says which jobs it concerns.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from repo_checks.ci_plan import ALL_JOBS, jobs_for_changed_paths, main
+
+
+@pytest.mark.parametrize(
+    "changed_paths",
+    [
+        pytest.param([], id="no path"),
+        pytest.param(["docs/adr/0037-ci-execution-platform.md"], id="a decision record"),
+        pytest.param(["README.md", "AGENTS.md", "CONTRIBUTING.md"], id="root documents"),
+        pytest.param(["LICENSE"], id="the license"),
+        pytest.param(["docs/reports/_report-template.md"], id="a report"),
+        pytest.param([".github/pull_request_template.md"], id="the pull request template"),
+        pytest.param(["scripts/README.md"], id="a document inside a code folder"),
+    ],
+)
+def test_a_change_to_documents_needs_no_job(changed_paths: list[str]) -> None:
+    assert jobs_for_changed_paths(changed_paths) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "scripts/src/repo_checks/commit_message.py",
+        "scripts/tests/test_commit_message.py",
+        "scripts/pyproject.toml",
+        "scripts/uv.lock",
+        "scripts/.python-version",
+        "ruff.toml",
+        "lefthook.yml",
+    ],
+)
+def test_a_change_to_the_checks_or_their_configuration_needs_every_python_job(
+    changed_path: str,
+) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {"lint", "typecheck", "unit"}
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        ".github/workflows/pr-checks.yml",
+        ".github/workflows/windows-setup-refusal.yml",
+        ".github/zizmor.yml",
+    ],
+)
+def test_a_change_to_another_workflow_needs_the_lint_and_unit_jobs(changed_path: str) -> None:
+    # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
+    assert jobs_for_changed_paths([changed_path]) == {"lint", "unit"}
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        pytest.param(".github/workflows/ci.yml", id="the workflow that runs the jobs"),
+        pytest.param("mise.toml", id="the tool versions and commands"),
+        pytest.param(".gitignore", id="a root file no rule names"),
+        pytest.param("backend/src/app/main.py", id="a folder no rule names"),
+        pytest.param("docs.py", id="a name that only starts like the documents folder"),
+        pytest.param("scripts.txt", id="a name that only starts like the checks folder"),
+    ],
+)
+def test_a_path_no_rule_knows_needs_every_job(changed_path: str) -> None:
+    assert jobs_for_changed_paths([changed_path]) == ALL_JOBS
+
+
+def test_the_jobs_of_every_changed_path_are_added_up() -> None:
+    changed_paths = ["docs/glossary.md", ".github/workflows/pr-checks.yml", "ruff.toml"]
+
+    assert jobs_for_changed_paths(changed_paths) == {"lint", "typecheck", "unit"}
+
+
+def test_one_unknown_path_among_documents_needs_every_job() -> None:
+    assert jobs_for_changed_paths(["docs/glossary.md", "Makefile"]) == ALL_JOBS
+
+
+def test_the_jobs_are_written_for_github_as_a_sorted_json_list(tmp_path: Path) -> None:
+    output_file = tmp_path / "github-output"
+    output_file.write_text("earlier=value\n", encoding="utf-8")
+
+    exit_code = main([str(output_file)], "ruff.toml\0docs/glossary.md\0")
+
+    assert exit_code == 0
+    earlier_line, jobs_line = output_file.read_text(encoding="utf-8").splitlines()
+    assert earlier_line == "earlier=value"
+    name, _, value = jobs_line.partition("=")
+    assert name == "jobs"
+    assert json.loads(value) == ["lint", "typecheck", "unit"]
+
+
+def test_a_change_to_documents_writes_an_empty_list(tmp_path: Path) -> None:
+    output_file = tmp_path / "github-output"
+
+    exit_code = main([str(output_file)], "docs/glossary.md\0")
+
+    assert exit_code == 0
+    assert output_file.read_text(encoding="utf-8") == "jobs=[]\n"
+
+
+@pytest.mark.parametrize("changed_paths_text", ["", "\0"])
+def test_an_empty_list_of_paths_fails_and_plans_nothing(
+    tmp_path: Path, changed_paths_text: str
+) -> None:
+    # A pull request always changes a path: an empty list means the list was not made,
+    # and "no job needed" would let the required check pass.
+    output_file = tmp_path / "github-output"
+
+    exit_code = main([str(output_file)], changed_paths_text)
+
+    assert exit_code == 1
+    assert not output_file.exists()
+
+
+def test_a_path_with_a_line_break_cannot_add_an_output(tmp_path: Path) -> None:
+    # A file name is text a contributor chooses; a line of the output file is a value
+    # GitHub trusts.
+    output_file = tmp_path / "github-output"
+
+    main([str(output_file)], "notes\njobs=[]\n.txt\0")
+
+    lines = output_file.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0].removeprefix("jobs=")) == sorted(ALL_JOBS)

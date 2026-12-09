@@ -9,6 +9,7 @@ min_version = "2026.12.5"
 betterleaks = "1.10.1"
 lefthook = "2.3.2"
 uv = "0.13.13"
+zizmor = "1.33.1"
 
 [tasks.setup]
 description = "Install the pinned tools, the dependencies and the git hooks"
@@ -30,11 +31,13 @@ run_windows = [
 
 # Ruff runs from the repository root, over every Python file (`--project`); mypy and pytest
 # run inside the project, where they find their configuration (`--directory`).
+# zizmor scans the workflows; its options are explained in ADR-0078.
 [tasks.lint]
-description = "Lint every Python file and check its format"
+description = "Lint every Python file, check its format, and scan the workflows"
 run = [
   "uv run --locked --project scripts ruff check .",
   "uv run --locked --project scripts ruff format --check .",
+  "zizmor --offline --pedantic --no-progress .github",
 ]
 
 [tasks.typecheck]
