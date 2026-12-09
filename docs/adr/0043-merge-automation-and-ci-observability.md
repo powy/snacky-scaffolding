@@ -1,6 +1,6 @@
 # ADR-0043: Merge queue and CI insights: Mergify
 
-- **Status:** Accepted
+- **Status:** Accepted; its entry to the queue (automatic, once the required reviews are given) is superseded by ADR-0093, which also settles the ruleset of `main`
 - **Date:** 2026-12-05 (converted from the earlier register; its history is in the [changelog](changelog.md))
 - **Topic:** Tooling, CI/CD and license
 
@@ -41,25 +41,24 @@ Mergify is a set of products sharing one GitHub App and one configuration file (
 
   ```yaml
   merge_queue:
-    mode: serial
     max_parallel_checks: 5          # Mergify's default
   queue_rules:
     - name: default
-      queue_conditions:
-        - base=main
-        - check-success=checks        # illustrative job names, fixed with the CI
+      queue_conditions:               # entry: see ADR-0093
+        - base = main
+        - check-success = checks
+        - check-success = pr-text
       merge_conditions:
-        - check-success=checks        # again, on the combined code
-        - check-success=end-to-end
+        - check-success = checks      # again, on the combined code
+        - check-success = end-to-end  # added with the end-to-end tests
       merge_method: merge
-      update_method: merge
       batch_size: 1
       commit_message_format:
         title: pr-title   # "<title> (#<number>)"
         body: pr-body
   ```
 
-  The queue tests on its drafts and leaves the pull request's branch alone; `update_method` only matters if it ever tests in place, and keeps that update a merge. The repository's ruleset does not require the end-to-end check (Mergify applies required checks to queue entry too, and this one cannot pass before the queue), nor an up-to-date branch. Eligible pull requests enter the queue automatically (checks green, required reviews given), through Mergify's auto-merge setting (`merge_protections_settings`). `commit_message_format` is versioned with the code; the repository's default merge message is set to the title and description too, for the rare merge done outside the queue.
+  The queue tests on its drafts and leaves the pull request's branch alone. The repository's ruleset does not require the end-to-end check (Mergify applies required checks to queue entry too, and this one cannot pass before the queue), nor an up-to-date branch. Eligible pull requests enter the queue automatically (checks green, required reviews given), through Mergify's auto-merge setting (`merge_protections_settings`). `commit_message_format` is versioned with the code; the repository's default merge message is set to the title and description too, for the rare merge done outside the queue.
 - **Stacked pull requests.** Each child targets its parent's branch. The queue takes only pull requests that target `main`, so a child waits; when its parent merges, the parent's branch is deleted and GitHub retargets the child to `main`. This gives dependency order with no rebase and no stacking tool. CI runs on every pull request, whatever its base. Mergify treats plain branch chains as unrelated pull requests unless they carry its `Depends-On:` marker; without the `base=main` condition it could merge a child into its parent's branch.
 - **To confirm when the repository exists.** The exact auto-queue setting; that a child is retargeted after the queue merges its parent, and its checks run again; that the merge commit carries the title, number and description; that end-to-end tests really run on the queue's drafts and not before; whether Mergify needs to be exempted in the ruleset. Trial pull requests, none of which deploys: two independent ones from the same `main`, a stack of three merged one at a time, and one with a real conflict.
 - **Plan limits.** GitHub offers rulesets and branch protection on a private repository only from a paid plan. On a free private repository, nothing but the convention stops a merge outside the queue or a force-push to `main`.
