@@ -3,7 +3,9 @@
 Each case is a small piece of code holding one deliberate fault, linted as if it were a
 file of the repository; the test names the rule codes Ruff must report on it, and no other.
 A rule that stops reporting (removed from the selection, renamed by an upgrade, ignored
-for a path by mistake) fails here.
+for a path by mistake) fails here. The base families have one fault each too, and code
+exactly at the complexity and argument limits must report nothing: moving a limit either
+way fails here.
 """
 
 import json
@@ -16,9 +18,13 @@ import pytest
 SOURCE_FILE = "scripts/src/repo_checks/example.py"
 TEST_FILE = "scripts/tests/test_example.py"
 
-ELEVEN_BRANCHES = "\n".join(
-    f'    if number == {value}:\n        return "{value}"' for value in range(11)
-)
+
+def branches(count: int) -> str:
+    """Return `count` `if` statements: a function holding them has a complexity of count + 1."""
+    return "\n".join(
+        f'    if number == {value}:\n        return "{value}"' for value in range(count)
+    )
+
 
 FAULTY_CODE = [
     pytest.param(
@@ -117,15 +123,15 @@ FAULTY_CODE = [
         id="naming convention (ADR-0047)",
     ),
     pytest.param(
-        f'def name_number(number: int) -> str:\n{ELEVEN_BRANCHES}\n    return "other"\n',
+        f'def name_number(number: int) -> str:\n{branches(10)}\n    return "other"\n',
         {"C901"},
-        id="function complexity (ADR-0047)",
+        id="function complexity of 11 (ADR-0047)",
     ),
     pytest.param(
         "def add(first: int, second: int, third: int, fourth: int, fifth: int, sixth: int) -> int:\n"
         "    return first + second + third + fourth + fifth + sixth\n",
         {"PLR0913"},
-        id="argument count (ADR-0047)",
+        id="argument count of 6 (ADR-0047)",
     ),
     pytest.param(
         "import os\nimport json\n\nSEPARATOR = os.sep\nDECODER = json.JSONDecoder\n",
@@ -136,6 +142,35 @@ FAULTY_CODE = [
         "import json\n\nLIMIT = 3\n",
         {"F401"},
         id="unused import",
+    ),
+    pytest.param(
+        "LIMIT = 3 \n",
+        {"W291"},
+        id="trailing whitespace (base family W)",
+    ),
+    pytest.param(
+        'NAME = "you"\nGREETING = "hello {}".format(NAME)\n',
+        {"UP032"},
+        id="outdated syntax (base family UP)",
+    ),
+    pytest.param(
+        "def add(item: int, items: list[int] = []) -> list[int]:\n"
+        "    items.append(item)\n"
+        "    return items\n",
+        {"B006"},
+        id="likely bug (base family B)",
+    ),
+]
+
+CODE_AT_THE_LIMIT = [
+    pytest.param(
+        f'def name_number(number: int) -> str:\n{branches(9)}\n    return "other"\n',
+        id="complexity of exactly 10",
+    ),
+    pytest.param(
+        "def add(first: int, second: int, third: int, fourth: int, fifth: int) -> int:\n"
+        "    return first + second + third + fourth + fifth\n",
+        id="exactly five arguments",
     ),
 ]
 
@@ -191,6 +226,13 @@ def test_a_fault_is_reported_with_its_rule_code(
     repository_root: Path, source: str, expected_codes: set[str]
 ) -> None:
     assert reported_rule_codes(repository_root, SOURCE_FILE, source) == expected_codes
+
+
+@pytest.mark.parametrize("source", CODE_AT_THE_LIMIT)
+def test_code_at_a_limit_is_not_reported(repository_root: Path, source: str) -> None:
+    # With the fault just over each limit, this pins the limits themselves: a lower
+    # `max-complexity` or `max-args` fails here.
+    assert reported_rule_codes(repository_root, SOURCE_FILE, source) == set()
 
 
 def test_code_without_fault_is_not_reported(repository_root: Path) -> None:
