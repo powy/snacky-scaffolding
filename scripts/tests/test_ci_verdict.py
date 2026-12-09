@@ -1,6 +1,6 @@
 """The single required check is green only when every job the change needs succeeded (ADR-0037).
 
-GitHub lets a job run after a skipped or canceled one as if it had succeeded. The check
+A required check that is skipped counts as passed, so the check always runs. It then
 reads each result itself: a failed or canceled job, and a job skipped although the change
 needed it, each make it fail.
 """

@@ -126,7 +126,7 @@ def test_no_workflow_silences_a_finding_in_a_comment(repository_root: Path) -> N
     # (ADR-0078); a `zizmor: ignore` comment has neither.
     silencing_files = [
         str(workflow_file.relative_to(repository_root))
-        for workflow_file in sorted((repository_root / ".github").rglob("*.yml"))
+        for workflow_file in sorted((repository_root / ".github").rglob("*.y*ml"))
         if "zizmor: ignore" in workflow_file.read_text(encoding="utf-8")
     ]
 

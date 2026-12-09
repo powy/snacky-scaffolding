@@ -3,6 +3,9 @@
 The decisions are taken by `repo_checks.ci_plan` and `repo_checks.ci_verdict`, which have
 their own tests; these tests keep the workflow from bypassing them: a job added without
 its condition, or left out of what the final check depends on, fails here.
+
+The last tests hold rules every workflow follows: read access only, a runner image named
+by version, and no second job that could pass for the required check.
 """
 
 from pathlib import Path
@@ -18,7 +21,9 @@ FINAL_CHECK = "checks"
 
 
 def workflow_files(repository_root: Path) -> list[Path]:
-    return sorted((repository_root / ".github" / "workflows").glob("*.yml"))
+    """Return every workflow; GitHub runs both `.yml` and `.yaml` files."""
+    workflows_folder = repository_root / ".github" / "workflows"
+    return sorted([*workflows_folder.glob("*.yml"), *workflows_folder.glob("*.yaml")])
 
 
 def read_workflow(workflow_file: Path) -> dict[Any, Any]:
@@ -36,18 +41,20 @@ def names_in(needs: object) -> set[str]:
 
 
 @pytest.fixture
-def ci_jobs(repository_root: Path) -> dict[str, dict[str, Any]]:
-    workflow = read_workflow(repository_root / ".github" / "workflows" / "ci.yml")
-    jobs = workflow["jobs"]
+def ci_workflow(repository_root: Path) -> dict[Any, Any]:
+    return read_workflow(repository_root / ".github" / "workflows" / "ci.yml")
+
+
+@pytest.fixture
+def ci_jobs(ci_workflow: dict[Any, Any]) -> dict[str, dict[str, Any]]:
+    jobs = ci_workflow["jobs"]
     assert isinstance(jobs, dict)
     return jobs
 
 
-def test_the_workflow_runs_on_pull_requests(repository_root: Path) -> None:
-    workflow = read_workflow(repository_root / ".github" / "workflows" / "ci.yml")
-
+def test_the_workflow_runs_on_pull_requests(ci_workflow: dict[Any, Any]) -> None:
     # YAML reads the key `on` as the boolean true.
-    triggers = workflow[True]
+    triggers = ci_workflow[True]
 
     assert set(triggers) == {"pull_request"}
 
@@ -75,6 +82,40 @@ def test_the_planning_job_always_runs(ci_jobs: dict[str, dict[str, Any]]) -> Non
 
     assert "if" not in planning_job
     assert "needs" not in planning_job
+
+
+def test_the_planning_job_lists_every_changed_path_or_fails(
+    ci_jobs: dict[str, dict[str, Any]],
+) -> None:
+    steps = ci_jobs[PLANNING_JOB]["steps"]
+    checkouts = [
+        step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@")
+    ]
+    listings = [step for step in steps if "repo_checks.ci_plan" in str(step.get("run", ""))]
+
+    assert len(checkouts) == 1
+    # The merge commit and its parents: the first parent is the base branch.
+    assert checkouts[0]["with"]["fetch-depth"] == 2
+    assert len(listings) == 1
+    # `--no-renames`: a moved file is listed under its old path too.
+    assert "git diff --no-renames --name-only -z HEAD^1 HEAD" in listings[0]["run"]
+    # Written out, `shell: bash` runs with `pipefail`: a failing `git diff` fails the step.
+    assert listings[0]["shell"] == "bash"
+
+
+def test_no_job_or_step_reports_a_failure_as_a_success(
+    ci_jobs: dict[str, dict[str, Any]],
+) -> None:
+    jobs_that_continue = [name for name, job in ci_jobs.items() if "continue-on-error" in job]
+    steps_that_continue = [
+        f"{name}: {step.get('name')}"
+        for name, job in ci_jobs.items()
+        for step in job["steps"]
+        if "continue-on-error" in step
+    ]
+
+    assert jobs_that_continue == []
+    assert steps_that_continue == []
 
 
 def test_the_final_check_always_runs_and_depends_on_every_other_job(
@@ -109,8 +150,7 @@ def test_every_workflow_asks_for_read_access_only(repository_root: Path) -> None
         for workflow_file in workflow_files(repository_root)
     }
 
-    assert permissions_by_workflow, "no workflow found"
-    assert set(permissions_by_workflow) >= {"ci.yml"}
+    assert "ci.yml" in permissions_by_workflow
     wider_permissions = {
         name: permissions
         for name, permissions in permissions_by_workflow.items()
@@ -128,6 +168,21 @@ def test_no_job_widens_its_own_permissions(repository_root: Path) -> None:
     ]
 
     assert jobs_with_permissions == []
+
+
+def test_no_other_workflow_holds_a_job_with_the_name_of_the_required_check(
+    repository_root: Path,
+) -> None:
+    # The merge rules require the check by its name: a job of the same name elsewhere
+    # could pass in its place.
+    workflows_with_the_name = [
+        workflow_file.name
+        for workflow_file in workflow_files(repository_root)
+        for job_name, job in read_workflow(workflow_file)["jobs"].items()
+        if FINAL_CHECK in {job_name, job.get("name")}
+    ]
+
+    assert workflows_with_the_name == ["ci.yml"]
 
 
 def test_every_job_names_its_runner_image_by_version(repository_root: Path) -> None:

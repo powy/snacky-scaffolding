@@ -54,9 +54,9 @@ def test_a_change_to_the_checks_or_their_configuration_needs_every_python_job(
         ".github/zizmor.yml",
     ],
 )
-def test_a_change_to_another_workflow_needs_the_lint_job_only(changed_path: str) -> None:
-    # The lint job holds the workflow scan (ADR-0078).
-    assert jobs_for_changed_paths([changed_path]) == {"lint"}
+def test_a_change_to_another_workflow_needs_the_lint_and_unit_jobs(changed_path: str) -> None:
+    # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
+    assert jobs_for_changed_paths([changed_path]) == {"lint", "unit"}
 
 
 @pytest.mark.parametrize(
@@ -105,6 +105,20 @@ def test_a_change_to_documents_writes_an_empty_list(tmp_path: Path) -> None:
 
     assert exit_code == 0
     assert output_file.read_text(encoding="utf-8") == "jobs=[]\n"
+
+
+@pytest.mark.parametrize("changed_paths_text", ["", "\0"])
+def test_an_empty_list_of_paths_fails_and_plans_nothing(
+    tmp_path: Path, changed_paths_text: str
+) -> None:
+    # A pull request always changes a path: an empty list means the list was not made,
+    # and "no job needed" would let the required check pass.
+    output_file = tmp_path / "github-output"
+
+    exit_code = main([str(output_file)], changed_paths_text)
+
+    assert exit_code == 1
+    assert not output_file.exists()
 
 
 def test_a_path_with_a_line_break_cannot_add_an_output(tmp_path: Path) -> None:
