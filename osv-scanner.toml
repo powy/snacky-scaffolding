@@ -14,6 +14,10 @@ ecosystem = "PyPI"
 license.override = ["MIT"]
 reason = "This repository's own package in scripts/, never published: it carries the repository's license (ADR-0039)."
 
+[[IgnoredVulns]]
+id = "PYSEC-2014-8"
+reason = "Proof: an exception without date."
+
 [[PackageOverrides]]
 name = "colorama"
 ecosystem = "PyPI"
