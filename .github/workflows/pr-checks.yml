@@ -1,8 +1,9 @@
 name: PR checks
 
-# The project's own checks on pull-request text. No third-party action and no token:
-# the title, description and branch name are untrusted text, so they reach the shell
-# only through environment variables, never as ${{ }} inside run:.
+# The project's own checks on a pull request's text and on its decision records
+# (`scripts/src/repo_checks/pr_text.py`, `record_numbers.py`). No token: the title,
+# description and author are untrusted text, so they reach the checks only through
+# environment variables, never as ${{ }} inside run:.
 
 on:
   pull_request:
@@ -28,26 +29,33 @@ jobs:
       # draft must also be opened by Mergify's account, from this repository.
       QUEUE_DRAFT: ${{ startsWith(github.head_ref, 'mergify/merge-queue/') && github.event.pull_request.user.login == 'mergify[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
-      - name: Title follows Conventional Commits
+      # The checks read the pull request's own files: a linked report, the decision records.
+      - name: Check out the pull request
+        if: ${{ env.QUEUE_DRAFT != 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned uv
+        if: ${{ env.QUEUE_DRAFT != 'true' }}
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          install_args: uv
+          cache: false
+
+      # Title form, no tool attribution line, and the format of a report when the
+      # description links one. Renovate is exempt from the attribution rule, by its account.
+      - name: Title, description and linked reports follow the format
         if: ${{ env.QUEUE_DRAFT != 'true' }}
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          pattern='^(feat|fix|refactor|perf|test|docs|build|ci|chore|revert)(\([a-z0-9][a-z0-9-]*\))?!?: [^ ].*$'
-          if ! printf '%s' "$TITLE" | grep -Eq "$pattern"; then
-            echo "::error::The PR title must look like 'type(scope): what this PR does', for example 'feat(items): add sorting'. Types: feat fix refactor perf test docs build ci chore revert. See CONTRIBUTING.md."
-            exit 1
-          fi
-
-      - name: No tool attribution lines
-        # Renovate writes its own descriptions (release notes, a generated-by footer): it is exempt (ADR-0038),
-        # recognized by its account, never by its text.
-        if: ${{ env.QUEUE_DRAFT != 'true' && github.event.pull_request.user.login != 'renovate[bot]' }}
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
-        run: |
-          if printf '%s\n%s\n' "$TITLE" "$BODY" | grep -Eiq 'co-authored-by:.*(claude|anthropic|copilot|cursor|codex|openai|gemini|devin)|generated (with|by) .*(claude|copilot|cursor|codex|chatgpt|gemini|devin)'; then
-            echo "::error::Remove tool attribution lines (Co-Authored-By for a tool, \"Generated with…\") from the title and description. See CONTRIBUTING.md."
-            exit 1
-          fi
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: uv run --locked --no-dev --project scripts python -m repo_checks.pr_text
+
+      # Here and not in ci.yml: this workflow starts whatever the change touches, and a
+      # new record is a document, for which ci.yml starts no job.
+      - name: Every decision record has its own number
+        if: ${{ env.QUEUE_DRAFT != 'true' }}
+        run: uv run --locked --no-dev --project scripts python -m repo_checks.record_numbers docs/adr

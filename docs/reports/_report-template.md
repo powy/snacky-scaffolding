@@ -11,7 +11,7 @@ Location: docs/reports/<CODE>/S<n>_<task ID>.md for a slice, docs/reports/<task 
 - **Task ID:** <task ID>
 - **Spec / slice:** <docs/specs/RFD-refund-limits.md, slice RFD-S2 / none>
 - **Ticket:** <#12 / none>
-- **PR:** <link> · base: <main / previous slice branch if stacked>
+- **PR:** base: <main / previous slice branch if stacked>
 - **Feature flag:** <name / none>
 
 ## Context

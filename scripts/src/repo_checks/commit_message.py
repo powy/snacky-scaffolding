@@ -4,10 +4,8 @@ import re
 import sys
 from pathlib import Path
 
-TITLE = re.compile(
-    r"(feat|fix|refactor|perf|test|docs|build|ci|chore|revert)"
-    r"(\([a-z0-9][a-z0-9-]*\))?!?: (?P<summary>\S.*)"
-)
+from repo_checks.message_rules import TITLE, TOOL_ATTRIBUTION, TYPES
+
 GENERIC_SUMMARIES = frozenset(
     {
         "fix",
@@ -23,11 +21,6 @@ GENERIC_SUMMARIES = frozenset(
         "initialization",
     }
 )
-TOOL_ATTRIBUTION = re.compile(
-    r"co-authored-by:.*(claude|anthropic|copilot|cursor|codex|openai|gemini|devin)"
-    r"|generated (with|by) .*(claude|copilot|cursor|codex|chatgpt|gemini|devin)",
-    re.IGNORECASE,
-)
 # Git writes these itself for a merge and for a revert: they need no justification.
 WRITTEN_BY_GIT = re.compile(
     r'Merge (branch|branches|remote-tracking branch|tag|commit) |Revert "|Reapply "'
@@ -38,7 +31,7 @@ CUT_LINE = " ------------------------ >8 ------------------------"
 TITLE_PROBLEM = (
     "The title must look like 'type(scope): what changes', for example "
     "'fix(auth): expire sessions on password change'. "
-    "Types: feat fix refactor perf test docs build ci chore revert."
+    f"Types: {TYPES}."
 )
 GENERIC_PROBLEM = (
     "The title is generic: say what was wrong and how it is corrected, "
