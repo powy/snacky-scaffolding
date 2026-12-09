@@ -32,6 +32,13 @@ The title and attribution checks of a pull request were inline shell with no tes
   - On a draft, the text check ran and passed with its steps skipped, and Mergify took it for the check the ruleset requires.
   - Mergify merges while exempt from the pull request ruleset only; it is not exempt from the ruleset that refuses a deletion and a force-push.
 
+- The new checks, on real pull requests (two throwaway drafts, closed without merging):
+  - A title that is not conventional: the text check fails and shows the expected form on the pull request's page ([run](https://github.com/powy/snacky-scaffolding/actions/runs/48286565913)).
+  - A description ending with a tool's signature: refused ([run](https://github.com/powy/snacky-scaffolding/actions/runs/48287174764)). The edit of the description alone started the check again.
+  - A description linking a report that is not in the pull request, and one at a wrong location: one message for each ([run](https://github.com/powy/snacky-scaffolding/actions/runs/48287290494)).
+  - A second record numbered 0093, in a change to documents only: the planned jobs are skipped and the final check fails, naming the two files ([run](https://github.com/powy/snacky-scaffolding/actions/runs/48286783177)).
+  - This pull request's own description links this report: the text check passes, in about fourteen seconds.
+
 ## Open points
 - Not tried: a direct push, a force-push and a deletion of `main`. GitHub lists the rules as applied to `main`; nothing more is proven.
 - Not seen yet: Mergify's verdict on a change to `.mergify.yml`; two pull requests in the queue at the same time; the record number check failing on a draft.
@@ -39,4 +46,4 @@ The title and attribution checks of a pull request were inline shell with no tes
 - An edit of the title of a fork's pull request runs the fork's code again, with a read-only token and no secret.
 
 ## Verification
-`mise run lint`, `typecheck` and `test:unit` pass (308 tests). Review: no blocking finding in the code; the place of the record number check was changed, the attribution pattern widened to Markdown forms, and several tests tightened.
+`mise run lint`, `typecheck` and `test:unit` pass (308 tests). The four refusals were seen on GitHub (runs above). Review: no blocking finding in the code; the place of the record number check was changed, the attribution pattern widened to Markdown forms, and several tests tightened.
