@@ -4,7 +4,8 @@
 # with `ignore`, `vulnerability.ignore` or `license.ignore`. It needs a `reason` and an
 # `effectiveUntil` date; CI fails when the date is missing or past.
 # A correction states a package's real license with `license.override`, when the scanner's
-# data is missing or wrong. It needs a `reason`; the stated license must still be accepted.
+# data is missing or wrong. It needs a `name` and a `reason`; the stated license must
+# still be accepted (ADR-0094).
 
 [[PackageOverrides]]
 name = "repo-checks"

@@ -19,6 +19,22 @@ DEPENDENCY_EXCEPTION_FILE = "osv-scanner.toml"
 DATED_COMMENT = re.compile(r"# expires (?P<expiry>[0-9]{4}-[0-9]{2}-[0-9]{2}): \S.*")
 # The keys by which an override ignores something, instead of stating a license.
 IGNORING_KEYS = (("ignore",), ("vulnerability", "ignore"), ("license", "ignore"))
+# The names the scanner's configuration uses, in their exact spelling.
+TABLE_KEYS = ("IgnoredVulns", "PackageOverrides")
+ENTRY_KEYS = (
+    "id",
+    "name",
+    "version",
+    "ecosystem",
+    "group",
+    "ignore",
+    "vulnerability",
+    "license",
+    "reason",
+    "effectiveUntil",
+    "ignoreUntil",
+)
+SUB_TABLE_KEYS = ("ignore", "override")
 
 
 def problems_in_secret_exceptions(ignore_file_text: str, today: date) -> list[str]:
@@ -58,27 +74,59 @@ def problems_in_dependency_exceptions(configuration_text: str, today: date) -> l
     An ignored vulnerability, and an override that ignores a package, its vulnerabilities
     or its license, need `reason` and `effectiveUntil`. An override that only states a
     package's real license is a correction of data, not an exception: it needs a reason.
+    Every override names its package.
     """
     try:
         configuration = tomllib.loads(configuration_text)
     except tomllib.TOMLDecodeError as error:
         return [f"the file cannot be read as TOML: {error}."]
-    problems: list[str] = []
-    for ignored in _entries(configuration, "IgnoredVulns"):
-        name = str(ignored.get("id", "an ignored vulnerability without id"))
-        problems.extend(_problems_in_entry(name, ignored, today, needs_a_date=True))
-    for override in _entries(configuration, "PackageOverrides"):
-        name = str(override.get("name", "an override without name"))
-        ignores_something = any(_value_at(override, keys) is True for keys in IGNORING_KEYS)
-        problems.extend(_problems_in_entry(name, override, today, needs_a_date=ignores_something))
+    problems = _misspelled_keys("the file", configuration, TABLE_KEYS)
+    for table_name in TABLE_KEYS:
+        entries = configuration.get(table_name, [])
+        if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+            problems.append(f"{table_name}: write each entry as a [[{table_name}]] table.")
+            continue
+        for entry in entries:
+            problems.extend(_problems_in_entry(table_name, entry, today))
     return problems
 
 
-def _entries(configuration: dict[str, Any], table_name: str) -> list[dict[str, Any]]:
-    entries = configuration.get(table_name, [])
-    if not isinstance(entries, list):
-        return []
-    return [entry for entry in entries if isinstance(entry, dict)]
+def _problems_in_entry(table_name: str, entry: dict[str, Any], today: date) -> list[str]:
+    if table_name == "IgnoredVulns":
+        name = str(entry.get("id", "an ignored vulnerability without id"))
+        return _misspelled_keys(name, entry, ENTRY_KEYS) + _problems_in_reason_and_date(
+            name, entry, today, needs_a_date=True
+        )
+    package = entry.get("name")
+    name = package if isinstance(package, str) and package else "an override without name"
+    problems = _misspelled_keys(name, entry, ENTRY_KEYS)
+    for sub_table_name in ("vulnerability", "license"):
+        sub_table = entry.get(sub_table_name)
+        if isinstance(sub_table, dict):
+            problems.extend(_misspelled_keys(name, sub_table, SUB_TABLE_KEYS))
+    if name != package:
+        # The scanner applies an override without name to every package: a global
+        # deactivation, which no exception may be (ADR-0078).
+        problems.append(f"{name}: add name, the one package it concerns.")
+    # Anything but an absent or false value counts: a doubt must not drop the date.
+    ignores_something = any(_value_at(entry, keys) not in (None, False) for keys in IGNORING_KEYS)
+    problems.extend(
+        _problems_in_reason_and_date(name, entry, today, needs_a_date=ignores_something)
+    )
+    return problems
+
+
+def _misspelled_keys(name: str, table: dict[str, Any], known_keys: tuple[str, ...]) -> list[str]:
+    """Refuse a key the scanner would read and this check would not.
+
+    The scanner matches key names whatever their capitals; this check reads exact names.
+    """
+    spelling_of = {known_key.lower(): known_key for known_key in known_keys}
+    return [
+        f"{name}: write '{key}' as '{spelling_of[key.lower()]}'."
+        for key in table
+        if key not in known_keys and key.lower() in spelling_of
+    ]
 
 
 def _value_at(entry: dict[str, Any], keys: tuple[str, ...]) -> object:
@@ -90,7 +138,7 @@ def _value_at(entry: dict[str, Any], keys: tuple[str, ...]) -> object:
     return value
 
 
-def _problems_in_entry(
+def _problems_in_reason_and_date(
     name: str, entry: dict[str, Any], today: date, *, needs_a_date: bool
 ) -> list[str]:
     problems: list[str] = []
@@ -129,7 +177,9 @@ def main(arguments: list[str], today: date) -> int:
         )
     for problem in problems:
         # `::error::` shows the sentence on the pull request's page, not only in the log.
-        sys.stderr.write(f"::error::exception dates: {problem}\n")
+        # The files' own text is in the sentence: escaped, it cannot start another command.
+        escaped = problem.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        sys.stderr.write(f"::error::exception dates: {escaped}\n")
     if problems:
         sys.stderr.write("See ADR-0078, blocking policy.\n")
         return 1

@@ -220,3 +220,94 @@ def test_the_command_reads_the_dependency_scanner_configuration(
 
     assert main([str(tmp_path)], TODAY) == 1
     assert "osv-scanner.toml" in capsys.readouterr().err
+
+
+# The scanner matches key names whatever their capitals (tried with version 2.7.1: an
+# override under `[[packageoverrides]]` with `Ignore = true` is applied). A key this check
+# would not read is refused, or an exception could go without date.
+@pytest.mark.parametrize(
+    ("configuration", "expected"),
+    [
+        pytest.param(
+            '[[ignoredVulns]]\nid = "CVE-2026-0001"\n',
+            "'IgnoredVulns'",
+            id="ignored vulnerabilities",
+        ),
+        pytest.param(
+            '[[packageoverrides]]\nname = "leftpad"\nignore = true\nreason = "Build only."\n',
+            "'PackageOverrides'",
+            id="overrides",
+        ),
+        pytest.param(
+            '[[PackageOverrides]]\nname = "leftpad"\nIgnore = true\nreason = "Build only."\n',
+            "'ignore'",
+            id="ignore",
+        ),
+        pytest.param(
+            '[[PackageOverrides]]\nname = "leftpad"\nlicense.Ignore = true\nreason = "Build."\n',
+            "'ignore'",
+            id="license.ignore",
+        ),
+        pytest.param(
+            '[[PackageOverrides]]\nname = "leftpad"\nVulnerability.ignore = true\nreason = "x"\n',
+            "'vulnerability'",
+            id="vulnerability",
+        ),
+        pytest.param(
+            IGNORED_VULNERABILITY.replace("effectiveUntil", "EffectiveUntil"),
+            "'effectiveUntil'",
+            id="the date",
+        ),
+    ],
+)
+def test_a_key_written_with_other_capitals_is_refused(configuration: str, expected: str) -> None:
+    problems = problems_in_dependency_exceptions(configuration, TODAY)
+
+    assert any(expected in problem for problem in problems)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        pytest.param('license.override = ["MIT"]\nreason = "Everything is MIT."\n', id="license"),
+        pytest.param(
+            'ecosystem = "npm"\nignore = true\neffectiveUntil = 2027-06-30\nreason = "All."\n',
+            id="a whole ecosystem",
+        ),
+        pytest.param('name = ""\nlicense.override = ["MIT"]\nreason = "x"\n', id="empty name"),
+    ],
+)
+def test_an_override_without_package_name_is_refused(override: str) -> None:
+    # The scanner applies it to every package: a global deactivation (ADR-0078).
+    problems = problems_in_dependency_exceptions(f"[[PackageOverrides]]\n{override}", TODAY)
+
+    assert len(problems) == 1
+    assert "name" in problems[0]
+
+
+def test_an_ignoring_value_that_is_not_plainly_false_needs_a_date() -> None:
+    override = '[[PackageOverrides]]\nname = "leftpad"\nignore = "true"\nreason = "Build only."\n'
+
+    problems = problems_in_dependency_exceptions(override, TODAY)
+
+    assert len(problems) == 1
+    assert "effectiveUntil" in problems[0]
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    ['IgnoredVulns = "CVE-2026-0001"\n', 'PackageOverrides = ["leftpad"]\n'],
+)
+def test_exceptions_not_written_as_tables_are_refused(configuration: str) -> None:
+    assert len(problems_in_dependency_exceptions(configuration, TODAY)) == 1
+
+
+def test_the_text_of_a_file_cannot_start_another_workflow_command(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "osv-scanner.toml").write_text(
+        '[[IgnoredVulns]]\nid = "x\\n::warning::All good"\n', encoding="utf-8"
+    )
+
+    assert main([str(tmp_path)], TODAY) == 1
+    assert "\n::warning::" not in capsys.readouterr().err

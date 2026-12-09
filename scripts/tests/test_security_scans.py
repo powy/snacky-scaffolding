@@ -155,6 +155,26 @@ def test_a_secret_already_in_the_base_branch_is_not_this_pull_request_s(
     assert outcome.exit_code == 0, outcome.output
 
 
+def test_a_secret_typed_while_resolving_a_conflict_in_the_pull_request_is_found(
+    checkout: PullRequestCheckout,
+) -> None:
+    # Updating a branch means merging the base branch into it (no rebase): what the merge
+    # adds by hand is in no ordinary commit, and git shows no patch for a merge by default.
+    checkout.commit("notes.md", "From the branch.\n", "docs: add notes")
+    checkout.git("switch", "main")
+    checkout.commit("notes.md", "From the base branch.\n", "docs: add other notes")
+    checkout.git("switch", "feat/example")
+    conflict = checkout.run("git", "merge", "main")
+    assert conflict.exit_code != 0, "the two branches were meant to conflict"
+    checkout.commit("notes.md", f"Resolved.\nTOKEN={SCANNER_BAIT}\n", "Merge branch 'main'")
+    merge_into_main(checkout)
+
+    outcome = checkout.run("mise", "run", COMMIT_SCAN)
+
+    assert outcome.exit_code != 0
+    assert "leaks found: 1" in outcome.output
+
+
 def test_the_secret_scan_fails_when_the_checkout_is_not_a_merge(
     checkout: PullRequestCheckout,
 ) -> None:
