@@ -2,7 +2,7 @@
 
 Two files hold exceptions: the secret scanner's ignore file, a plain list where the date
 goes in a comment of a fixed form, and the dependency scanner's configuration, which has
-fields for both. An exception that is past, or has no date, fails the check.
+fields for both. An exception whose date is reached, or that has no date, fails the check.
 """
 
 import re
@@ -127,11 +127,12 @@ def _misspelled_keys(name: str, table: dict[str, Any], known_keys: tuple[str, ..
 
     The scanner matches key names whatever their capitals; this check reads exact names.
     """
-    spelling_of = {known_key.lower(): known_key for known_key in known_keys}
+    # `casefold`, as the scanner folds: it also reads a long s (ſ) as an s.
+    spelling_of = {known_key.casefold(): known_key for known_key in known_keys}
     return [
-        f"{name}: write '{key}' as '{spelling_of[key.lower()]}'."
+        f"{name}: write '{key}' as '{spelling_of[key.casefold()]}'."
         for key in table
-        if key not in known_keys and key.lower() in spelling_of
+        if key not in known_keys and key.casefold() in spelling_of
     ]
 
 
@@ -189,7 +190,9 @@ def main(arguments: list[str], today: date) -> int:
     if problems:
         sys.stderr.write("See ADR-0078, blocking policy.\n")
         return 1
-    sys.stdout.write("Every exception to a security scan has a reason and a date not yet past.\n")
+    sys.stdout.write(
+        "Every exception to a security scan has a reason and a date not yet reached.\n"
+    )
     return 0
 
 

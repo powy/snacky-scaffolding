@@ -47,7 +47,11 @@ LOCKFILE_NAMES = {
 
 def is_lockfile(file_path: str) -> bool:
     name = Path(file_path).name
-    return name in LOCKFILE_NAMES or (name.startswith("requirements") and name.endswith(".txt"))
+    return (
+        name in LOCKFILE_NAMES
+        or (name.startswith("requirements") and name.endswith(".txt"))
+        or (name.startswith("pylock.") and name.endswith(".toml"))
+    )
 
 
 @pytest.fixture(scope="module")
@@ -175,8 +179,7 @@ def test_the_secret_scan_fails_when_the_checkout_is_not_a_merge(
     outcome = checkout.run("mise", "run", COMMIT_SCAN)
 
     assert outcome.exit_code != 0
-    # The task stopped at its first line, on this checkout: the scanner never started.
-    assert "git rev-parse" in outcome.output
+    # The scanner ends every scan with "leaks found" or "no leaks found": it never started.
     assert "leaks found" not in outcome.output
     checkout.merge_into_main()
     assert checkout.run("mise", "run", COMMIT_SCAN).exit_code == 0

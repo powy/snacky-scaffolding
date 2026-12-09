@@ -30,17 +30,22 @@ The first scan of a real lockfile (16 packages) showed three cases the two recor
 - A correction names its package. The scanner applies an entry without name to every package, which would switch the license check off; the check of the exception files refuses it.
 - Ignoring a package, its vulnerabilities or its license is an exception, with a reason and an expiry date (ADR-0078).
 
-## Alternatives considered
+## Options
 
-- **Permissive licenses only, and a dated exception for each MPL-2.0 package.** The exception would be renewed for as long as the package is used, with nothing new to judge each time: a ritual, and the habit of renewing exceptions without reading them.
-- **An expiry date on corrections too.** A date makes someone look again, which is its worth for an accepted risk. A package's license rarely changes, and when the scanner's data becomes right, the correction is merely redundant.
-- **A dedicated license tool.** ADR-0039 keeps it for the case where the scanner's option does not fit. It fits.
+| Option | Pros | Cons |
+| --- | --- | --- |
+| **Permissive licenses and MPL-2.0; corrections with a reason and no date (chosen)** | The packages in use pass without a standing exception; a date is kept for what is really ignored | One weak copyleft license to understand; a correction is not looked at again unless someone reads it |
+| Permissive licenses only, a dated exception for each MPL-2.0 package | The shortest list | The exception is renewed for as long as the package is used, with nothing new to judge: the habit of renewing without reading |
+| An expiry date on corrections too | Someone looks again at each date | A package's license rarely changes; when the scanner's data becomes right, the correction is merely redundant |
+| A dedicated license tool | More license data sources | One more tool; ADR-0039 keeps it for the case where the scanner's option does not fit, and it fits |
 
 ## Consequences
 
 - A new dependency under a license outside the list fails CI on the pull request that adds it. The choices are another dependency, a dated exception, or a pull request that adds the license here.
 - A correction applies to every version of its package. If a later version changes license while the scanner's data stays wrong, nothing notices; the reason of each correction says what was read, so it can be read again when the package is updated.
 - The scanner takes license data from deps.dev: the scan needs the network, and a package the service does not know needs a correction.
+
+**Depends on:** ADR-0039, ADR-0078.
 
 ## Sources
 

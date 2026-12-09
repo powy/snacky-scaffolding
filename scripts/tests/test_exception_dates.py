@@ -1,6 +1,6 @@
 """An exception to a security scan has a scope, a reason and an expiry date (ADR-0078).
 
-An exception with no date would last forever, and one whose date is past is no longer
+An exception with no date would last forever, and one whose date is reached is no longer
 agreed: both fail the check, for every tool that has an exception file.
 """
 
@@ -265,6 +265,11 @@ def test_the_command_reads_the_dependency_scanner_configuration(
             IGNORED_VULNERABILITY.replace("effectiveUntil", "EffectiveUntil"),
             "'effectiveUntil'",
             id="the date",
+        ),
+        pytest.param(
+            '[[PackageOverrides]]\nname = "leftpad"\n"licenſe".ignore = true\nreason = "x"\n',
+            "'license'",
+            id="a long s",
         ),
     ],
 )
