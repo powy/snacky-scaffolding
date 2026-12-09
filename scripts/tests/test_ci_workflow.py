@@ -132,6 +132,22 @@ def test_the_final_check_reads_the_results_and_the_plan_from_github(
     assert "repo_checks.ci_verdict" in steps_reading_the_results[0]["run"]
 
 
+def test_the_final_check_refuses_two_records_with_the_same_number(
+    ci_jobs: dict[str, dict[str, Any]],
+) -> None:
+    # In the job that runs for every change and again on the merge queue's draft: two
+    # pull requests that take the same number are both green alone (ADR-0005).
+    steps_checking_the_numbers = [
+        step
+        for step in ci_jobs[FINAL_CHECK]["steps"]
+        if "python -m repo_checks.record_numbers docs/adr" in str(step.get("run", ""))
+    ]
+
+    assert len(steps_checking_the_numbers) == 1
+    # It runs even when the results of the other jobs already failed the check.
+    assert steps_checking_the_numbers[0]["if"] == "${{ always() }}"
+
+
 def test_every_workflow_asks_for_read_access_only(repository_root: Path) -> None:
     permissions_by_workflow = {
         workflow_file.name: read_workflow(workflow_file).get("permissions")
