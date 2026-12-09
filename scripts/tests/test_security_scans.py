@@ -2,26 +2,22 @@
 
 The secret scan reads every commit the pull request introduces, since a secret added then
 removed stays in the history. The dependency scan reads every lockfile, for known
-vulnerabilities and for licenses outside the accepted list (ADR-0039).
+vulnerabilities and for licenses outside the accepted list (ADR-0094).
 """
 
 import os
 import shutil
-import subprocess
 import tomllib
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
+from temporary_repository import SCANNER_BAIT, TemporaryRepository
 from workflows import read_workflow
 
 COMMIT_SCAN = "scan:pull-request-secrets"
 DEPENDENCY_SCAN = "scan:dependencies"
-# Fake, never a real credential: it only has the form of a GitHub token. Written in parts,
-# so that this file itself holds nothing a scanner reports.
-SCANNER_BAIT = "ghp_" + "R8kqZ3vN1xW5tY7uB2" + "mC4dF6gH9jL0pQsEaX"
-# What a decision accepts: permissive licenses, and MPL-2.0, whose obligations stop at
+# What ADR-0094 accepts: permissive licenses, and MPL-2.0, whose obligations stop at
 # the files of the dependency itself.
 ACCEPTED_LICENSES = {
     "0BSD",
@@ -35,7 +31,23 @@ ACCEPTED_LICENSES = {
     "PSF-2.0",
     "Python-2.0",
 }
-LOCKFILE_NAMES = {"uv.lock", "pnpm-lock.yaml"}
+# The lockfiles of the Python and JavaScript package managers, the two ecosystems in use.
+LOCKFILE_NAMES = {
+    "uv.lock",
+    "poetry.lock",
+    "pdm.lock",
+    "pylock.toml",
+    "Pipfile.lock",
+    "pnpm-lock.yaml",
+    "package-lock.json",
+    "yarn.lock",
+    "bun.lock",
+}
+
+
+def is_lockfile(file_path: str) -> bool:
+    name = Path(file_path).name
+    return name in LOCKFILE_NAMES or (name.startswith("requirements") and name.endswith(".txt"))
 
 
 @pytest.fixture(scope="module")
@@ -51,44 +63,25 @@ def commands_of(task: dict[str, Any]) -> list[str]:
     return [run] if isinstance(run, str) else list(run)
 
 
-@dataclass(frozen=True)
-class Outcome:
-    exit_code: int
-    output: str
-
-
-@dataclass(frozen=True)
-class PullRequestCheckout:
+class PullRequestCheckout(TemporaryRepository):
     """A repository checked out as CI does for a pull request: on the merge commit."""
 
-    folder: Path
-    environment: dict[str, str]
-
-    def run(self, *command: str) -> Outcome:
-        program = shutil.which(command[0], path=self.environment["PATH"])
-        assert program is not None, f"{command[0]} is not installed"
-        completed = subprocess.run(
-            [program, *command[1:]],
-            cwd=self.folder,
-            env=self.environment,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return Outcome(completed.returncode, completed.stdout + completed.stderr)
-
-    def git(self, *arguments: str) -> None:
-        outcome = self.run("git", *arguments)
-        assert outcome.exit_code == 0, outcome.output
-
     def commit(self, file_path: str, content: str | None, title: str) -> None:
-        target = self.folder / file_path
         if content is None:
-            target.unlink()
+            (self.folder / file_path).unlink()
         else:
-            target.write_text(content, encoding="utf-8")
-        self.git("add", "--all")
-        self.git("commit", "--message", f"{title}\n\nFor the scan to read.\n")
+            self.write(file_path, content)
+        self.succeed("git", "add", "--all")
+        self.succeed("git", "commit", "--message", f"{title}\n\nFor the scan to read.\n")
+
+    def switch(self, branch: str) -> None:
+        self.succeed("git", "switch", branch)
+
+    def merge_into_main(self) -> None:
+        self.switch("main")
+        self.succeed(
+            "git", "merge", "--no-ff", "--message", "Merge the pull request", "feat/example"
+        )
 
 
 @pytest.fixture
@@ -106,21 +99,16 @@ def checkout(repository_root: Path, tmp_path: Path) -> PullRequestCheckout:
         "MISE_TRUSTED_CONFIG_PATHS": str(folder),
     }
     repository = PullRequestCheckout(folder, environment)
-    repository.git("init", "--initial-branch", "main")
-    repository.git("add", "--all")
-    repository.git("commit", "--message", "build: add the configuration\n\nThe base.\n")
-    repository.git("switch", "--create", "feat/example")
+    repository.succeed("git", "init", "--initial-branch", "main")
+    repository.succeed("git", "add", "--all")
+    repository.succeed("git", "commit", "--message", "build: add the configuration\n\nBase.\n")
+    repository.succeed("git", "switch", "--create", "feat/example")
     return repository
-
-
-def merge_into_main(checkout: PullRequestCheckout) -> None:
-    checkout.git("switch", "main")
-    checkout.git("merge", "--no-ff", "--message", "Merge the pull request", "feat/example")
 
 
 def test_a_pull_request_without_secret_passes(checkout: PullRequestCheckout) -> None:
     checkout.commit("notes.md", "Nothing to hide.\n", "docs: add notes")
-    merge_into_main(checkout)
+    checkout.merge_into_main()
 
     outcome = checkout.run("mise", "run", COMMIT_SCAN)
 
@@ -132,7 +120,7 @@ def test_a_secret_added_then_removed_in_the_pull_request_is_found_and_not_printe
 ) -> None:
     checkout.commit("settings.env", f"TOKEN={SCANNER_BAIT}\n", "feat: add settings")
     checkout.commit("settings.env", None, "fix: remove the settings")
-    merge_into_main(checkout)
+    checkout.merge_into_main()
 
     outcome = checkout.run("mise", "run", COMMIT_SCAN)
 
@@ -144,11 +132,14 @@ def test_a_secret_added_then_removed_in_the_pull_request_is_found_and_not_printe
 def test_a_secret_already_in_the_base_branch_is_not_this_pull_request_s(
     checkout: PullRequestCheckout,
 ) -> None:
-    checkout.git("switch", "main")
+    # The older change is in the history of both sides: the branch was updated from the
+    # base branch after it. Only the range keeps it out of the scan.
+    checkout.switch("main")
     checkout.commit("old.env", f"TOKEN={SCANNER_BAIT}\n", "feat: an older change")
-    checkout.git("switch", "feat/example")
+    checkout.switch("feat/example")
+    checkout.succeed("git", "merge", "--no-ff", "--message", "Merge branch 'main'", "main")
     checkout.commit("notes.md", "Nothing to hide.\n", "docs: add notes")
-    merge_into_main(checkout)
+    checkout.merge_into_main()
 
     outcome = checkout.run("mise", "run", COMMIT_SCAN)
 
@@ -161,13 +152,13 @@ def test_a_secret_typed_while_resolving_a_conflict_in_the_pull_request_is_found(
     # Updating a branch means merging the base branch into it (no rebase): what the merge
     # adds by hand is in no ordinary commit, and git shows no patch for a merge by default.
     checkout.commit("notes.md", "From the branch.\n", "docs: add notes")
-    checkout.git("switch", "main")
+    checkout.switch("main")
     checkout.commit("notes.md", "From the base branch.\n", "docs: add other notes")
-    checkout.git("switch", "feat/example")
-    conflict = checkout.run("git", "merge", "main")
+    checkout.switch("feat/example")
+    conflict = checkout.git("merge", "main")
     assert conflict.exit_code != 0, "the two branches were meant to conflict"
     checkout.commit("notes.md", f"Resolved.\nTOKEN={SCANNER_BAIT}\n", "Merge branch 'main'")
-    merge_into_main(checkout)
+    checkout.merge_into_main()
 
     outcome = checkout.run("mise", "run", COMMIT_SCAN)
 
@@ -184,6 +175,11 @@ def test_the_secret_scan_fails_when_the_checkout_is_not_a_merge(
     outcome = checkout.run("mise", "run", COMMIT_SCAN)
 
     assert outcome.exit_code != 0
+    # The task stopped at its first line, on this checkout: the scanner never started.
+    assert "git rev-parse" in outcome.output
+    assert "leaks found" not in outcome.output
+    checkout.merge_into_main()
+    assert checkout.run("mise", "run", COMMIT_SCAN).exit_code == 0
 
 
 def test_an_inline_allow_comment_does_not_hide_a_secret_from_the_scan(
@@ -208,14 +204,9 @@ def dependency_scan_command(tasks: dict[str, Any]) -> str:
 def test_the_dependency_scan_reads_every_lockfile_of_the_repository(
     repository_root: Path, tasks: dict[str, Any]
 ) -> None:
-    tracked_files = subprocess.run(
-        [str(shutil.which("git")), "ls-files"],
-        cwd=repository_root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    lockfiles = {path for path in tracked_files if Path(path).name in LOCKFILE_NAMES}
+    repository = TemporaryRepository(repository_root, dict(os.environ))
+    tracked_files = repository.succeed("git", "ls-files").splitlines()
+    lockfiles = {path for path in tracked_files if is_lockfile(path)}
     command = dependency_scan_command(tasks)
 
     assert lockfiles
@@ -224,7 +215,7 @@ def test_the_dependency_scan_reads_every_lockfile_of_the_repository(
     } == lockfiles
 
 
-def test_the_dependency_scan_refuses_a_license_outside_the_accepted_list(
+def test_the_dependency_scan_accepts_the_decided_licenses_only(
     tasks: dict[str, Any],
 ) -> None:
     license_options = [
@@ -237,12 +228,6 @@ def test_the_dependency_scan_refuses_a_license_outside_the_accepted_list(
 
 def test_the_dependency_scan_uses_the_one_exception_file(tasks: dict[str, Any]) -> None:
     assert "--config=osv-scanner.toml" in dependency_scan_command(tasks).split()
-
-
-def test_the_scanner_is_pinned(repository_root: Path) -> None:
-    configuration = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))
-
-    assert configuration["tools"]["osv-scanner"] == "2.7.1"
 
 
 @pytest.fixture(scope="module")

@@ -56,9 +56,15 @@ def problems_in_secret_exceptions(ignore_file_text: str, today: date) -> list[st
             problems.append(
                 f"{fingerprint}: the line above must read '# expires YYYY-MM-DD: <reason>'."
             )
-        elif expiry < today:
+        elif _is_expired(expiry, today):
             problems.append(f"{fingerprint}: the exception expired on {expiry.isoformat()}.")
     return problems
+
+
+def _is_expired(expiry: date, today: date) -> bool:
+    # The date is the first day the exception no longer holds, for both scanners: the
+    # dependency scanner stops applying an entry at 00:00 UTC on its `effectiveUntil`.
+    return expiry <= today
 
 
 def _date_written_as(text: str) -> date | None:
@@ -149,7 +155,7 @@ def _problems_in_reason_and_date(
     if isinstance(expiry, datetime):
         expiry = expiry.date()
     if isinstance(expiry, date):
-        if expiry < today:
+        if _is_expired(expiry, today):
             problems.append(f"{name}: the exception expired on {expiry.isoformat()}.")
     elif needs_a_date or expiry is not None:
         problems.append(f"{name}: add effectiveUntil = YYYY-MM-DD, a date and not a text.")

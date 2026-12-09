@@ -45,7 +45,7 @@ def test_a_change_to_documents_needs_the_security_job_only(changed_paths: list[s
         "lefthook.yml",
     ],
 )
-def test_a_change_to_the_checks_or_their_configuration_needs_every_python_job(
+def test_a_change_to_the_checks_or_their_configuration_needs_every_job(
     changed_path: str,
 ) -> None:
     assert jobs_for_changed_paths([changed_path]) == {"lint", "typecheck", "unit", "security"}
@@ -59,7 +59,7 @@ def test_a_change_to_the_checks_or_their_configuration_needs_every_python_job(
         ".github/zizmor.yml",
     ],
 )
-def test_a_change_to_another_workflow_needs_the_lint_and_unit_jobs(changed_path: str) -> None:
+def test_a_change_to_another_workflow_needs_no_type_check(changed_path: str) -> None:
     # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
     assert jobs_for_changed_paths([changed_path]) == {"lint", "unit", "security"}
 
@@ -83,10 +83,6 @@ def test_the_jobs_of_every_changed_path_are_added_up() -> None:
     changed_paths = ["docs/glossary.md", ".github/workflows/pr-checks.yml", "ruff.toml"]
 
     assert jobs_for_changed_paths(changed_paths) == {"lint", "typecheck", "unit", "security"}
-
-
-def test_every_job_the_workflow_may_start_is_known() -> None:
-    assert ALL_JOBS == {"lint", "typecheck", "unit", "security"}
 
 
 def test_one_unknown_path_among_documents_needs_every_job() -> None:

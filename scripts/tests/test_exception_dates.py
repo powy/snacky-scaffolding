@@ -24,21 +24,24 @@ def test_an_ignore_file_without_entry_passes() -> None:
     assert problems_in_secret_exceptions("# Exceptions of the secret scanner.\n\n", TODAY) == []
 
 
-@pytest.mark.parametrize("expiry", ["2026-12-09", "2026-12-10", "2027-06-30"])
-def test_a_secret_exception_with_a_reason_and_a_date_not_yet_past_passes(expiry: str) -> None:
+@pytest.mark.parametrize("expiry", ["2026-12-10", "2027-06-30"])
+def test_a_secret_exception_with_a_reason_and_a_date_to_come_passes(expiry: str) -> None:
     ignore_file = f"# expires {expiry}: a fake token in a test fixture\n{FINGERPRINT}\n"
 
     assert problems_in_secret_exceptions(ignore_file, TODAY) == []
 
 
-def test_a_secret_exception_past_its_date_is_refused() -> None:
-    ignore_file = f"# expires 2026-12-08: a fake token in a test fixture\n{FINGERPRINT}\n"
+# The date is the first day the exception no longer holds: the dependency scanner stops
+# applying an entry at 00:00 UTC on its date, and both files follow the same rule.
+@pytest.mark.parametrize("expiry", ["2026-12-08", "2026-12-09"])
+def test_a_secret_exception_on_or_past_its_date_is_refused(expiry: str) -> None:
+    ignore_file = f"# expires {expiry}: a fake token in a test fixture\n{FINGERPRINT}\n"
 
     problems = problems_in_secret_exceptions(ignore_file, TODAY)
 
     assert len(problems) == 1
     assert FINGERPRINT in problems[0]
-    assert "2026-12-08" in problems[0]
+    assert expiry in problems[0]
 
 
 @pytest.mark.parametrize(
@@ -94,6 +97,9 @@ def test_an_ignored_vulnerability_with_a_reason_and_a_date_passes() -> None:
         pytest.param("effectiveUntil = 2027-06-30\n", "", "effectiveUntil", id="no date"),
         pytest.param(
             "effectiveUntil = 2027-06-30", "effectiveUntil = 2026-12-08", "2026-12-08", id="past"
+        ),
+        pytest.param(
+            "effectiveUntil = 2027-06-30", "effectiveUntil = 2026-12-09", "2026-12-09", id="today"
         ),
         pytest.param(
             "effectiveUntil = 2027-06-30",
@@ -193,8 +199,10 @@ def test_a_configuration_that_cannot_be_read_is_refused() -> None:
     assert len(problems) == 1
 
 
-def test_the_exceptions_of_this_repository_hold(repository_root: Path) -> None:
-    assert main([str(repository_root)], date.today()) == 0  # noqa: DTZ011 (a real run)
+def test_the_exceptions_of_this_repository_are_well_formed(repository_root: Path) -> None:
+    # The earliest date there is: this proves the form of each entry. Whether a date is
+    # past is for the CI step, which reads the clock; a unit test must not turn red with time.
+    assert main([str(repository_root)], date.min) == 0
 
 
 def test_the_command_passes_a_repository_without_exception_file(tmp_path: Path) -> None:
