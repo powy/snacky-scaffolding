@@ -1,8 +1,8 @@
 """The result of the single required check, from the results of the other jobs (ADR-0037).
 
-GitHub counts a skipped or canceled job as a success for a job that depends on it. This
-check does not: every job must have succeeded, or have been skipped because the change
-did not need it.
+A required check that is skipped counts as passed, so the check always runs, whatever
+the other jobs did. It then reads each result itself: every job must have succeeded, or
+have been skipped because the change did not need it.
 """
 
 import json
@@ -11,7 +11,7 @@ import sys
 
 # The job that lists the jobs to run. It always runs, and nothing is known without it.
 PLANNING_JOB = "changes"
-RESULTS_GITHUB_DOCUMENTS = frozenset({"success", "failure", "cancelled", "skipped"})
+KNOWN_RESULTS = frozenset({"success", "failure", "cancelled", "skipped"})
 
 
 class UnreadableValueError(ValueError):
@@ -41,7 +41,7 @@ def problems_in_job_results(
     for job, result in sorted(result_by_job.items()):
         if job == PLANNING_JOB:
             continue
-        if result not in RESULTS_GITHUB_DOCUMENTS:
+        if result not in KNOWN_RESULTS:
             problems.append(
                 f"The job `{job}` ended as {result}, a result this check does not know."
             )

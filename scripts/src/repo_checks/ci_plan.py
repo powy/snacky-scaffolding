@@ -11,32 +11,34 @@ from pathlib import Path
 # Every job the workflow may start. The workflow's own two jobs (the one that calls this
 # module, and the final check) always run and are not listed.
 ALL_JOBS = frozenset({"lint", "typecheck", "unit"})
-NO_JOB: frozenset[str] = frozenset()
+NO_JOBS: frozenset[str] = frozenset()
 
 # The repository's own checks and the tests of its tool configuration.
 CHECKS_JOBS = frozenset({"lint", "typecheck", "unit"})
 CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
-# The lint job holds the workflow scan (ADR-0078).
-WORKFLOW_JOBS = frozenset({"lint"})
+# The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
+WORKFLOW_JOBS = frozenset({"lint", "unit"})
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
 
 def jobs_for_changed_paths(changed_paths: list[str]) -> frozenset[str]:
     """Return the jobs a change to these paths needs; a path no rule knows needs them all."""
-    jobs: frozenset[str] = NO_JOB
+    jobs: frozenset[str] = NO_JOBS
     for changed_path in changed_paths:
         jobs |= _jobs_for_path(changed_path)
     return jobs
 
 
 def _jobs_for_path(changed_path: str) -> frozenset[str]:
+    # Documents are named here, so the safe default below does not cover them: a job that
+    # reads documents (record numbers, report format) must change this rule when it is added.
     if (
         changed_path.startswith("docs/")
         or changed_path.endswith(".md")
         or changed_path == "LICENSE"
     ):
-        return NO_JOB
+        return NO_JOBS
     if changed_path == CI_WORKFLOW:
         return ALL_JOBS
     if changed_path.startswith(".github/"):
@@ -53,6 +55,10 @@ def main(arguments: list[str], changed_paths_text: str) -> int:
     `git diff --name-only -z` prints them, each ended by a NUL character.
     """
     changed_paths = [path for path in changed_paths_text.split("\0") if path]
+    if not changed_paths:
+        # A pull request always changes a path: an empty list means the list was not made.
+        sys.stderr.write("ci plan: no changed path was given, so no job can be planned.\n")
+        return 1
     jobs = sorted(jobs_for_changed_paths(changed_paths))
     with Path(arguments[0]).open("a", encoding="utf-8") as output_file:
         output_file.write(f"jobs={json.dumps(jobs)}\n")

@@ -23,6 +23,7 @@ jobs:
     # GitHub's native queue runs the merge_group event, which this workflow does not listen to).
     if: ${{ !startsWith(github.head_ref, 'mergify/merge-queue/') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Title follows Conventional Commits
         env:

@@ -6,7 +6,10 @@ name: CI
 #
 # To add a job: add it to `ALL_JOBS` and to a path rule in
 # `scripts/src/repo_checks/ci_plan.py`, give it the same `needs` and `if` as the jobs
-# below, and add it to the `needs` of `checks`. The tests of `scripts/` fail otherwise.
+# below, and add it to the `needs` of `checks`. Forgetting `ALL_JOBS`, the `needs` or the
+# `if` fails the tests of `scripts/`.
+# A new folder with its own checks gets a path rule naming its jobs; until then, a change
+# to it starts every job.
 
 on:
   pull_request:
@@ -15,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,27 +29,34 @@ jobs:
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
     steps:
-      # GitHub checks out the merge of the pull request into its base branch: with two
-      # commits, the first parent of that merge is the base branch.
+      # GitHub checks out the merge of the pull request into its base branch.
+      # `fetch-depth: 2` brings that merge and its parents; its first parent is the base
+      # branch, so `HEAD^1 HEAD` lists what the pull request changes.
       - name: Check out the merge commit and its parents
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Install the pinned tools
+      # The two jobs that decide the result install uv only, and no development dependency.
+      - name: Install the pinned uv
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.5
+          install_args: uv
           cache: false
 
       # File names are text a contributor chooses: they reach the script on its standard
       # input, and only job names are written to the output.
+      # `shell: bash` makes a failing `git diff` fail the step: without it, GitHub runs the
+      # lines without `pipefail`, and an empty list would plan no job.
+      # `--no-renames` lists a moved file under both its old and its new path.
       - name: List the jobs the changed paths need
         id: plan
+        shell: bash
         run: |
-          git diff --name-only -z HEAD^1 HEAD \
-            | uv run --locked --project scripts python -m repo_checks.ci_plan "$GITHUB_OUTPUT"
+          git diff --no-renames --name-only -z HEAD^1 HEAD \
+            | uv run --locked --no-dev --project scripts python -m repo_checks.ci_plan "$GITHUB_OUTPUT"
 
   lint:
     name: lint
@@ -125,14 +135,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install the pinned tools
+      - name: Install the pinned uv
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.5
+          install_args: uv
           cache: false
 
       - name: Fail unless every job the change needs succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
           JOBS: ${{ needs.changes.outputs.jobs }}
-        run: uv run --locked --project scripts python -m repo_checks.ci_verdict
+        run: uv run --locked --no-dev --project scripts python -m repo_checks.ci_verdict

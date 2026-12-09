@@ -31,8 +31,7 @@ run_windows = [
 
 # Ruff runs from the repository root, over every Python file (`--project`); mypy and pytest
 # run inside the project, where they find their configuration (`--directory`).
-# zizmor reads the workflows without the network (`--offline`), at its strictest level:
-# the default one says nothing of `permissions: write-all` on a pull request workflow.
+# zizmor scans the workflows; its options are explained in ADR-0078.
 [tasks.lint]
 description = "Lint every Python file, check its format, and scan the workflows"
 run = [
