@@ -31,8 +31,17 @@ The secret scanner ran only in the commit hook, which can be missing or skipped,
 - For an ignored vulnerability, OSV-Scanner 2.7.1 honors `effectiveUntil` (a past date reports the vulnerability again, a future one hides it) and warns that `ignoreUntil` is deprecated.
 - Removing the lower bound of the range (`HEAD^2` alone) makes the test on a secret already in the base branch fail: the test proves the range.
 
+- On GitHub, a throwaway draft pull request (#19, closed without merging) carrying one fault per scan ([run](https://github.com/powy/snacky-scaffolding/actions/runs/48299799411)):
+  - A fake token committed without the hook, then removed by the next commit: "leaks found: 1", the job fails.
+  - A dependency with known advisories (`jinja2` 2.4.1) and one under GPL (`pylint`): both listed, with the license of a transitive dependency the scanner resolved by itself (`astroid`, LGPL); the job fails.
+  - An ignored vulnerability with a reason and no date: OSV-Scanner applied it and hid the vulnerability; the date check refused it, with its sentence on the pull request's page. The scanner alone would have let an exception without end through.
+  - The three steps ran although the first had failed, and the final check named the failed jobs.
+  - The log of the secret scan only counted the leaks. The task now passes `--verbose`, which names the file, the commit and the rule, the value still hidden.
+- On this pull request, the job passes in about fifteen seconds.
+
 ## Open points
-- Not seen on GitHub yet: the job on a real pull request, a dependency with a known advisory, a license outside the list, and the job on a draft of the merge queue.
+- Not seen yet: the job on a draft of the merge queue.
+- The commit hook's scan does not pass `--verbose` either: it says that a secret was found, not where.
 - An expiry date has no upper limit: `2099-12-31` passes.
 - A pull request can add a `.gitattributes` that marks files as binary; git then shows no patch for them and the secret scan reads nothing. It is one more way a pull request can change its own checks, and a quiet one.
 - A license correction applies to every version of its package (ADR-0094).
@@ -41,4 +50,4 @@ The secret scanner ran only in the commit hook, which can be missing or skipped,
 - CodeQL, the nightly scan and the image scan are not part of this change.
 
 ## Verification
-`mise run lint`, `typecheck` and `test:unit` pass (371 tests); `mise run scan:dependencies` passes on the lockfile. Review: three blocking findings, each confirmed by a trial and fixed (merges not read, capitals in key names, overrides without name); several tests tightened.
+`mise run lint`, `typecheck` and `test:unit` pass (372 tests); `mise run scan:dependencies` passes on the lockfile. The three refusals were seen on GitHub (run above). Review: three blocking findings, each confirmed by a trial and fixed (merges not read, capitals in key names, overrides without name); several tests tightened.

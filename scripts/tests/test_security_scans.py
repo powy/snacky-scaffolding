@@ -133,6 +133,18 @@ def test_a_secret_added_then_removed_in_the_pull_request_is_found_and_not_printe
     assert SCANNER_BAIT not in outcome.output
 
 
+def test_the_secret_scan_says_where_the_secret_is(checkout: PullRequestCheckout) -> None:
+    # Seen on a real pull request: without it, the log only counted the leaks.
+    checkout.commit("settings.env", f"TOKEN={SCANNER_BAIT}\n", "feat: add settings")
+    checkout.merge_into_main()
+
+    outcome = checkout.run("mise", "run", COMMIT_SCAN)
+
+    assert "settings.env" in outcome.output
+    assert "github-pat" in outcome.output
+    assert SCANNER_BAIT not in outcome.output
+
+
 def test_a_secret_already_in_the_base_branch_is_not_this_pull_request_s(
     checkout: PullRequestCheckout,
 ) -> None:

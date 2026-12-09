@@ -54,12 +54,14 @@ run = "uv run --locked --directory scripts pytest"
 # fails when the checkout is not such a merge, so the scan never passes on nothing.
 # `--diff-merges=remerge` also reads what a merge inside the pull request adds by hand,
 # such as a token typed while resolving a conflict: by default git shows no patch for a merge.
+# `--verbose` names the file, the commit and the rule of each finding; `--redact` hides
+# the value: without the first, the log only counts the leaks.
 # Inline allow comments are not exceptions, and nothing found is sent anywhere (ADR-0092).
 [tasks."scan:pull-request-secrets"]
 description = "Scan the commits of the checked-out pull request for secrets (CI)"
 run = [
   'git rev-parse --verify --quiet "HEAD^2^{commit}"',
-  'betterleaks git --log-opts="--diff-merges=remerge HEAD^1..HEAD^2" --redact --no-banner --ignore-gitleaks-allow .',
+  'betterleaks git --log-opts="--diff-merges=remerge HEAD^1..HEAD^2" --redact --verbose --no-banner --ignore-gitleaks-allow .',
 ]
 
 # Every lockfile is named: a test fails when one is tracked and missing here.
