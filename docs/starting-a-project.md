@@ -23,9 +23,10 @@ It is not a decision record. The decision register (`docs/adr/`) describes how a
    - in the repository's settings, allow merge commits only, set the default merge message to the pull request's title and description, and delete branches at merge;
    - in the settings of Actions, require an approval before running workflows for all outside contributors;
    - install the Mergify application on the repository, and create the label `queue`;
-   - send each of the two rulesets of `main`: `gh api --method POST repos/<owner>/<repository>/rulesets --input .github/rulesets/<file>.json`. To change one later, edit the file, then send it with `--method PUT` to `repos/<owner>/<repository>/rulesets/<ruleset id>`.
+   - send each ruleset of `main`: `gh api --method POST repos/<owner>/<repository>/rulesets --input .github/rulesets/<file>.json`. To change one later, edit the file, then send it with `--method PUT` to `repos/<owner>/<repository>/rulesets/<ruleset id>`;
+   - send `main-code-scanning.json` last, once the CodeQL workflow has run on `main`: before the first results, the rule blocks every pull request (ADR-0095).
 
-   A private repository on GitHub's free plan has no rulesets: there, only the convention protects `main` (ADR-0043).
+   A private repository on GitHub's free plan has no rulesets: there, only the convention protects `main` (ADR-0043). It has no CodeQL either: remove `.github/workflows/codeql.yml` and `main-code-scanning.json` (ADR-0078).
 
    These rules suit one person working with agents. A project with several people's accounts reviews them first: it can require approvals instead of the label (ADR-0093).
 8. **Delete this guide**, and its line in `docs/README.md`.

@@ -1,0 +1,59 @@
+name: CodeQL
+
+# The deeper code analysis of a public repository (ADR-0078, ADR-0095). A workflow of the
+# repository and not GitHub's default setup, which does not analyze pull requests from
+# forks.
+#
+# The results go to GitHub's code scanning; the ruleset `main-code-scanning.json` refuses
+# a merge while an alert is open or the results are missing. So no path filter here: a
+# pull request without results would stay blocked.
+#
+# A new language is added to the matrix; `test_codeql_workflow.py` lists them.
+
+on:
+  pull_request:
+  # The base branch: a pull request's alerts are the ones `main` does not have.
+  push:
+    branches: [main]
+  # A new version of CodeQL brings queries that code already merged never met.
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The one job of the repository that may write: it sends its results. In exchange it
+  # runs no command and no code of the repository, only the two actions below.
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # to send the results to GitHub's code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, python]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # `build-mode: none`: the code is read, never built or run.
+      - name: Prepare the analysis
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyze and send the results
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:${{ matrix.language }}

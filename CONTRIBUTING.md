@@ -102,7 +102,7 @@ The queue tests the pull request together with `main` and the pull requests ahea
 
 Merging by hand stays possible, for the day the queue is unavailable. It skips the test of the combination, so it is the exception, and by convention only for a branch that is up to date with `main`.
 
-The rules are files: `.mergify.yml` for the queue, and the two rulesets of `main` in `.github/rulesets/`. A change to a ruleset file takes effect when it is sent to GitHub (`docs/starting-a-project.md` gives the command).
+The rules are files: `.mergify.yml` for the queue, and the rulesets of `main` in `.github/rulesets/`. A change to a ruleset file takes effect when it is sent to GitHub (`docs/starting-a-project.md` gives the command).
 
 ## Stacked pull requests
 
