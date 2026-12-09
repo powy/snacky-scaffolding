@@ -1,5 +1,5 @@
 {
-  "name": "main",
+  "name": "main: pull requests and checks",
   "target": "branch",
   "enforcement": "active",
   "conditions": {
@@ -16,12 +16,6 @@
     }
   ],
   "rules": [
-    {
-      "type": "deletion"
-    },
-    {
-      "type": "non_fast_forward"
-    },
     {
       "type": "pull_request",
       "parameters": {

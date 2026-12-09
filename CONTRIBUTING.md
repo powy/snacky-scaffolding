@@ -94,11 +94,15 @@ Renovate's pull requests keep the description Renovate writes, since its release
 
 ### Merging
 
-The merge queue (Mergify) merges pull requests (ADR-0043). A pull request that targets `main` enters the queue when a person who has read it adds the label `queue` and its checks are green. An agent never adds that label. The queue tests the pull request together with `main` and the pull requests ahead of it, on a temporary draft pull request, and does not merge it if that fails or conflicts. Leave those drafts alone.
+The merge queue (Mergify) merges pull requests (ADR-0043). A pull request that targets `main` enters the queue when a person who has read it adds the label `queue` and its checks are green (ADR-0093). An agent never adds that label.
 
-Merging by hand stays possible, for the day the queue is unavailable. It skips the test of the combination, so it is the exception: only for a branch that is up to date with `main`.
+The label stays after a push, so the queue would take new commits unread: never push to a pull request that carries the label. To correct it, the label is removed first, and added again after the new reading.
 
-The rules are two files: `.mergify.yml` for the queue, and `.github/rulesets/main.json` for the ruleset of `main`. A change to the ruleset file takes effect when it is sent to GitHub (`docs/starting-a-project.md` gives the command).
+The queue tests the pull request together with `main` and the pull requests ahead of it, on a temporary draft pull request, and does not merge it if that fails or conflicts. Leave those drafts alone.
+
+Merging by hand stays possible, for the day the queue is unavailable. It skips the test of the combination, so it is the exception, and by convention only for a branch that is up to date with `main`.
+
+The rules are files: `.mergify.yml` for the queue, and the two rulesets of `main` in `.github/rulesets/`. A change to a ruleset file takes effect when it is sent to GitHub (`docs/starting-a-project.md` gives the command).
 
 ## Stacked pull requests
 
