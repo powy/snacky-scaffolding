@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://docs.mergify.com/mergify-configuration-schema.json
+#
+# The merge queue (ADR-0043). A pull request that targets `main` enters the queue when a
+# person who has read it adds the label `queue` and its checks are green. The queue tests
+# it together with `main` and the pull requests ahead of it, on a temporary draft pull
+# request, and merges it only if that passes.
+
+merge_queue:
+  # Pull requests tested at once, each with the ones ahead of it (Mergify's default).
+  max_parallel_checks: 5
+
+queue_rules:
+  - name: default
+    queue_conditions:
+      - base = main
+      - label = queue
+      - check-success = checks
+      - check-success = pr-text
+    # Asked again on the combined code. The draft's title is Mergify's own, so the text
+    # check is not.
+    merge_conditions:
+      - check-success = checks
+    # One merge commit per pull request, "<title> (#<number>)" then the description
+    # (ADR-0048).
+    merge_method: merge
+    batch_size: 1
+    commit_message_format:
+      title: pr-title
+      body: pr-body
+
+# What sends a pull request to the queue: the label, never green checks alone.
+merge_protections_settings:
+  auto_merge_conditions:
+    - label = queue
