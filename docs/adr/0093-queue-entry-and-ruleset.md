@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-09
 - **Topic:** Tooling, CI/CD and license
-- **Related:** supersedes ADR-0043's entry to the queue (automatic, once the required reviews are given)
+- **Related:** supersedes ADR-0043's entry to the queue (automatic, once the required reviews are given); a third ruleset, with nobody exempt, is added by ADR-0095
 
 ## Context
 

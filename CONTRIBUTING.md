@@ -100,9 +100,9 @@ The label stays after a push, so the queue would take new commits unread: never 
 
 The queue tests the pull request together with `main` and the pull requests ahead of it, on a temporary draft pull request, and does not merge it if that fails or conflicts. Leave those drafts alone.
 
-Merging by hand stays possible, for the day the queue is unavailable. It skips the test of the combination, so it is the exception, and by convention only for a branch that is up to date with `main`.
+Merging by hand stays possible, for the day the queue is unavailable. It skips the test of the combination, so it is the exception, and by convention only for a branch that is up to date with `main`. One rule binds a merge by hand too: no merge while CodeQL has an open alert or no result for the pull request (ADR-0095, which also says what to do when CodeQL itself is unavailable).
 
-The rules are files: `.mergify.yml` for the queue, and the two rulesets of `main` in `.github/rulesets/`. A change to a ruleset file takes effect when it is sent to GitHub (`docs/starting-a-project.md` gives the command).
+The rules are files: `.mergify.yml` for the queue, and the rulesets of `main` in `.github/rulesets/`. A change to a ruleset file takes effect when it is sent to GitHub (`docs/starting-a-project.md` gives the command).
 
 ## Stacked pull requests
 
