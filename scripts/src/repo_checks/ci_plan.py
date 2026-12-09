@@ -10,8 +10,11 @@ from pathlib import Path
 
 # Every job the workflow may start. The workflow's own two jobs (the one that calls this
 # module, and the final check) always run and are not listed.
-ALL_JOBS = frozenset({"lint", "typecheck", "unit"})
+ALL_JOBS = frozenset({"lint", "typecheck", "unit", "security"})
 NO_JOBS: frozenset[str] = frozenset()
+# Whatever the path: a secret can sit in any file, and a newly published advisory
+# concerns every pull request (ADR-0078).
+EVERY_CHANGE_JOBS = frozenset({"security"})
 
 # The repository's own checks and the tests of its tool configuration.
 CHECKS_JOBS = frozenset({"lint", "typecheck", "unit"})
@@ -26,7 +29,7 @@ def jobs_for_changed_paths(changed_paths: list[str]) -> frozenset[str]:
     """Return the jobs a change to these paths needs; a path no rule knows needs them all."""
     jobs: frozenset[str] = NO_JOBS
     for changed_path in changed_paths:
-        jobs |= _jobs_for_path(changed_path)
+        jobs |= EVERY_CHANGE_JOBS | _jobs_for_path(changed_path)
     return jobs
 
 
@@ -34,7 +37,8 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
     # Documents are named here, so the safe default below does not cover them. The checks
     # that read documents run where every pull request passes: record numbers in the final
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that
-    # reads documents must change this rule when it is added.
+    # reads documents goes in `EVERY_CHANGE_JOBS`, as the security job does, or changes
+    # this rule when it is added.
     if (
         changed_path.startswith("docs/")
         or changed_path.endswith(".md")

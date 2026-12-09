@@ -1,0 +1,21 @@
+# Exceptions and corrections for the dependency scan (ADR-0078), for every lockfile.
+#
+# An exception ignores a finding: `[[IgnoredVulns]]`, or a `[[PackageOverrides]]` entry
+# with `ignore`, `vulnerability.ignore` or `license.ignore`. It needs a `reason` and an
+# `effectiveUntil` date, the first day it no longer holds; CI fails when the date is
+# missing or reached.
+# A correction states a package's real license with `license.override`, when the scanner's
+# data is missing or wrong. It needs a `name` and a `reason`; the stated license must
+# still be accepted (ADR-0094).
+
+[[PackageOverrides]]
+name = "repo-checks"
+ecosystem = "PyPI"
+license.override = ["MIT"]
+reason = "This repository's own package in scripts/, never published: it carries the repository's license (ADR-0039)."
+
+[[PackageOverrides]]
+name = "colorama"
+ecosystem = "PyPI"
+license.override = ["BSD-3-Clause"]
+reason = "Reported as non-standard; its LICENSE.txt is the text of the BSD 3-Clause license."
