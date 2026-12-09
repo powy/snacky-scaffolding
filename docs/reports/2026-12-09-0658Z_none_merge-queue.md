@@ -35,5 +35,11 @@
 - Whoever holds an administrator's token can change the rulesets on GitHub without touching the files.
 - The allow-listed dependency updates get the label from Renovate's configuration, to build with the dependency updates (ADR-0038).
 
+## Set on GitHub after the merge
+- The label `queue` exists.
+- The two rulesets were sent as the files are, and GitHub accepted them without a change: `main: no deletion, no force-push` (id 29085731, nobody exempt) and `main: pull requests and checks` (id 29085741, Mergify exempt in the `exempt` mode). `gh api repos/<owner>/<repository>/rules/branches/main` lists the four rules as applied to `main`.
+- The application ids in the ruleset are the ones GitHub gives: `gh api apps/mergify` answers 10562, `gh api apps/github-actions` answers 15368.
+- Mergify reported nothing on the pull request that added `.mergify.yml`: with no configuration on `main` yet, its check of the file stayed queued. Its verdict on the file is read on the first pull request after it.
+
 ## Verification
 `mise run lint`, `typecheck` and `test:unit` pass (213 tests). Review: three blocking findings accepted (a decision changed inside an accepted record; the dependency updates' way into the queue; the label surviving a push), and the exemption and the skip of the text check narrowed.
