@@ -35,5 +35,8 @@
 - Whoever holds an administrator's token can change the rulesets on GitHub without touching the files.
 - The allow-listed dependency updates get the label from Renovate's configuration, to build with the dependency updates (ADR-0038).
 
+## Proof only: a section that conflicts
+- Throwaway, never merged.
+
 ## Verification
 `mise run lint`, `typecheck` and `test:unit` pass (213 tests). Review: three blocking findings accepted (a decision changed inside an accepted record; the dependency updates' way into the queue; the label surviving a push), and the exemption and the skip of the text check narrowed.
