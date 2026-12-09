@@ -15,7 +15,7 @@ on:
   # The base branch: a pull request's alerts are the ones `main` does not have.
   push:
     branches: [main]
-  # A new version of CodeQL brings queries that code already merged never met.
+  # Renews the results of `main` when a run on a push failed or was lost.
   schedule:
     - cron: "23 4 * * 1"
 
@@ -24,7 +24,8 @@ permissions:
 
 concurrency:
   group: codeql-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # On `main`, every merge keeps its analysis: a pull request is compared to its base.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The one job of the repository that may write: it sends its results. In exchange it

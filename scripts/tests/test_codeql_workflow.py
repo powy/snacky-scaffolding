@@ -33,7 +33,7 @@ def analysis_job(codeql_workflow: dict[Any, Any]) -> dict[str, Any]:
 
 
 def test_every_pull_request_is_analyzed_whatever_it_changes(
-    codeql_workflow: dict[Any, Any],
+    codeql_workflow: dict[Any, Any], analysis_job: dict[str, Any]
 ) -> None:
     # PyYAML reads the key `on` as the boolean true.
     triggers = codeql_workflow[True]
@@ -41,6 +41,8 @@ def test_every_pull_request_is_analyzed_whatever_it_changes(
     # No path filter: the merge rule waits for the results of every pull request.
     assert "pull_request" in triggers
     assert not triggers["pull_request"]
+    assert "if" not in analysis_job
+    assert all("if" not in step for step in analysis_job["steps"])
 
 
 def test_the_default_branch_is_analyzed_at_each_merge_and_each_week(
@@ -48,11 +50,24 @@ def test_the_default_branch_is_analyzed_at_each_merge_and_each_week(
 ) -> None:
     triggers = codeql_workflow[True]
 
-    # A pull request's alerts are the ones its base branch does not have; a query added
-    # by a new version of CodeQL is run on code that did not change.
+    # A pull request's alerts are the ones its base branch does not have; the weekly run
+    # renews the base when a run on a push failed or was lost.
     assert triggers["push"] == {"branches": ["main"]}
     assert len(triggers["schedule"]) == 1
+    minute, hour, day_of_month, month, day_of_week = triggers["schedule"][0]["cron"].split()
+    assert (day_of_month, month) == ("*", "*")
+    assert minute.isdigit()
+    assert hour.isdigit()
+    assert day_of_week.isdigit()
     assert set(triggers) == {"pull_request", "push", "schedule"}
+
+
+def test_an_analysis_of_the_default_branch_is_never_canceled_by_the_next(
+    codeql_workflow: dict[Any, Any],
+) -> None:
+    concurrency = codeql_workflow["concurrency"]
+
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
 def test_the_job_may_send_its_results_and_nothing_else(analysis_job: dict[str, Any]) -> None:
@@ -71,7 +86,11 @@ def test_the_job_runs_nothing_but_the_checkout_and_the_analysis(
         "github/codeql-action/init",
         "github/codeql-action/analyze",
     ]
-    assert steps[0]["with"]["persist-credentials"] is False
+    assert steps[0]["with"] == {"persist-credentials": False}
+    # No other input either: the action takes addresses of tools, queries and
+    # configuration files, which a job that may write must not be handed.
+    assert set(steps[1]["with"]) == {"languages", "build-mode"}
+    assert set(steps[2]["with"]) == {"category"}
     assert "secrets." not in json.dumps(analysis_job)
 
 
@@ -85,9 +104,11 @@ def test_the_two_parts_of_the_action_are_pinned_to_the_same_commit(
 
 
 def test_each_language_of_the_repository_is_analyzed_without_building_it(
-    analysis_job: dict[str, Any],
+    repository_root: Path, analysis_job: dict[str, Any]
 ) -> None:
     assert set(analysis_job["strategy"]["matrix"]["language"]) == LANGUAGES
+    # The day the frontend arrives, its language joins the list above and the matrix.
+    assert not (repository_root / "frontend").exists()
     # One language that fails must not hide the result of the other.
     assert analysis_job["strategy"]["fail-fast"] is False
     initialization = analysis_job["steps"][1]["with"]

@@ -24,7 +24,7 @@ Three facts of this repository weigh on the choice:
 | **A workflow of the repository (chosen)** | Analyzes every pull request, forks included; versioned and reviewed like the other checks; pinned by commit and updated by Renovate; the languages are in a file | One more workflow to maintain; one job with a write permission |
 | GitHub's default setup | One setting, nothing to maintain; GitHub chooses the languages | Does not analyze pull requests from forks; reported to skip a pull request with no analyzable change, which leaves a required result missing; lives in the settings, outside the files; cannot run next to a workflow |
 
-- It runs on every pull request with no path filter, on each push to `main`, and once a week. The run on `main` is the base a pull request's alerts are compared to; the weekly run meets the queries a new version brings.
+- It runs on every pull request with no path filter, on each push to `main`, and once a week. The run on `main` is the base a pull request's alerts are compared to; the weekly run renews it when a run on `main` failed or was lost. The queries change only with the action's version, which a pull request updates.
 - Languages: `actions` and `python` today, read without being built. JavaScript and TypeScript are added with the frontend.
 - Its job is the one job that widens its permissions: `security-events: write`, to send its results. In exchange it runs no command and no code of the repository: only the checkout and the two parts of CodeQL's action. A test holds both.
 
@@ -41,11 +41,15 @@ Three facts of this repository weigh on the choice:
 
 ## Consequences
 
+- **An outage of CodeQL or of code scanning blocks every merge, merges by hand included**: nobody is exempt, which is what ADR-0093 avoided for the pull request ruleset. The way out is an administrator's: send the ruleset with `"enforcement": "disabled"`, merge, then send the file again. It is accepted because GitHub runs both the analysis and the merge, so an outage of one rarely leaves the other usable, and because the alternative is a queue that merges past an alert.
+- A broken `codeql.yml` on `main` does not lock the repository: a pull request runs its own version of the workflow, so an ordinary pull request fixes it.
+- The queue does not wait for CodeQL: a pull request sent to it with an open alert, or before its analysis ends, is tested for nothing and refused at the merge. Making the queue wait is a later change to `.mergify.yml`, once the name of the check to wait for has been seen on GitHub.
 - A false alarm is dismissed on GitHub, with a reason and by a person, and has no expiry date: CodeQL offers nothing closer to the dated exceptions of ADR-0078. Dismissed alerts are listed in the repository's Security tab.
 - The ruleset is sent to GitHub only after the workflow has run once on `main`; before the first results, the rule blocks every pull request.
 - A pull request waits for two more jobs.
-- On a private repository without a paid plan, the workflow and the ruleset are removed (ADR-0078).
-- To confirm on GitHub: that a pull request from a fork, whose token is read-only, has its results accepted; and that the rule stops the merge queue.
+- On a private repository without GitHub Code Security, the workflow and the ruleset are removed (ADR-0078); `docs/starting-a-project.md` lists what goes with them.
+- GitHub's default setup stays off: while it is on, GitHub refuses the results of a workflow.
+- To confirm on GitHub: that a pull request from a fork, whose token is read-only, has its results accepted; that the rule stops the merge queue; and that the results of a pull request still count after `main` has moved, or after GitHub has retargeted a stacked pull request to `main`, since neither starts a new analysis.
 
 **Depends on:** ADR-0037, ADR-0043, ADR-0078, ADR-0093.
 

@@ -24,9 +24,10 @@ It is not a decision record. The decision register (`docs/adr/`) describes how a
    - in the settings of Actions, require an approval before running workflows for all outside contributors;
    - install the Mergify application on the repository, and create the label `queue`;
    - send each ruleset of `main`: `gh api --method POST repos/<owner>/<repository>/rulesets --input .github/rulesets/<file>.json`. To change one later, edit the file, then send it with `--method PUT` to `repos/<owner>/<repository>/rulesets/<ruleset id>`;
-   - send `main-code-scanning.json` last, once the CodeQL workflow has run on `main`: before the first results, the rule blocks every pull request (ADR-0095).
+   - send `main-code-scanning.json` last, once the CodeQL workflow has run on `main`: before the first results, the rule blocks every pull request (ADR-0095);
+   - in the settings of code security, leave CodeQL's default setup off: while it is on, GitHub refuses the results of the workflow.
 
-   A private repository on GitHub's free plan has no rulesets: there, only the convention protects `main` (ADR-0043). It has no CodeQL either: remove `.github/workflows/codeql.yml` and `main-code-scanning.json` (ADR-0078).
+   A private repository on GitHub's free plan has no rulesets: there, only the convention protects `main` (ADR-0043). A private repository without GitHub Code Security has no CodeQL: remove it (next section) and do not send `main-code-scanning.json`, which would block every pull request.
 
    These rules suit one person working with agents. A project with several people's accounts reviews them first: it can require approvals instead of the label (ADR-0093).
 8. **Delete this guide**, and its line in `docs/README.md`.
@@ -46,5 +47,6 @@ Removing a part means removing, in general: its folders, its tables with their e
 | The French draft translation | Yes | The translation mechanism stays (ADR-0076) |
 | Webhooks | Yes | For a project that receives none (ADR-0066) |
 | The merge queue | Yes | A choice of tooling (ADR-0037) |
+| CodeQL | Yes, and necessarily on a private repository without GitHub Code Security | `.github/workflows/codeql.yml`, `.github/rulesets/main-code-scanning.json`, `scripts/tests/test_codeql_workflow.py`, and their names in `test_ci_workflow.py` (the one job with its own permissions) and `test_merge_rules.py` (the ruleset files) (ADR-0095) |
 | Organizations | No | Every table and route is built on them (ADR-0044); a project that never shows them hides the selector (ADR-0054) |
 | The authentication package | No | Accounts, sessions and sign-in depend on it (ADR-0046) |

@@ -1,9 +1,10 @@
 """`main` moves only through pull requests; the queue merges them, one merge commit each
 (ADR-0043, ADR-0048, ADR-0093).
 
-Three files hold the rules: `.mergify.yml` for the queue, and the two rulesets of `main`
+Three files hold these rules: `.mergify.yml` for the queue, and two rulesets of `main`
 in `.github/rulesets/`, as they are sent to GitHub. These tests keep the files, and the
-names of the checks they wait for, in step with the workflows.
+names of the checks they wait for, in step with the workflows. A third ruleset, on code
+scanning alerts, has its tests in `test_codeql_workflow.py`.
 """
 
 import json
