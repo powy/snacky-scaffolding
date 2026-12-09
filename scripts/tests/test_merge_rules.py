@@ -109,15 +109,22 @@ def test_the_queue_configuration_uses_no_key_mergify_is_removing(
     assert "pull_request_rules" not in queue_configuration
 
 
-def test_the_rulesets_are_the_two_files_these_tests_read(repository_root: Path) -> None:
+def test_the_rulesets_are_the_files_the_tests_read(repository_root: Path) -> None:
     ruleset_files = {
         ruleset_file.name for ruleset_file in (repository_root / ".github" / "rulesets").iterdir()
     }
 
-    assert ruleset_files == {"main-history.json", "main-pull-requests.json"}
+    # The third is read by `test_codeql_workflow.py`.
+    assert ruleset_files == {
+        "main-history.json",
+        "main-pull-requests.json",
+        "main-code-scanning.json",
+    }
 
 
-@pytest.mark.parametrize("file_name", ["main-history.json", "main-pull-requests.json"])
+@pytest.mark.parametrize(
+    "file_name", ["main-history.json", "main-pull-requests.json", "main-code-scanning.json"]
+)
 def test_a_ruleset_applies_to_the_default_branch_and_is_enforced(
     repository_root: Path, file_name: str
 ) -> None:
