@@ -43,7 +43,7 @@ Three facts of this repository weigh on the choice:
 
 - **An outage of CodeQL or of code scanning blocks every merge, merges by hand included**: nobody is exempt, which is what ADR-0093 avoided for the pull request ruleset. The way out is an administrator's: send the ruleset with `"enforcement": "disabled"`, merge, then send the file again. It is accepted because GitHub runs both the analysis and the merge, so an outage of one rarely leaves the other usable, and because the alternative is a queue that merges past an alert.
 - A broken `codeql.yml` on `main` does not lock the repository: a pull request runs its own version of the workflow, so an ordinary pull request fixes it.
-- The queue waits for the check named `CodeQL`, which GitHub adds to a pull request once its results are in (`.mergify.yml`): a pull request with an alert is not queued, instead of being tested for nothing and refused at the merge. The ruleset stays what blocks.
+- The queue waits for the check named `CodeQL`, which GitHub adds to a pull request once its results are in (`.mergify.yml`): a pull request that fails it is not queued, instead of being tested for nothing and refused at the merge. The ruleset stays what blocks, and may be stricter: the check follows its own failure threshold, a setting of GitHub, so a lesser alert can pass it, be queued and be refused at the merge.
 - A false alarm is dismissed on GitHub, with a reason and by a person, and has no expiry date: CodeQL offers nothing closer to the dated exceptions of ADR-0078. Dismissed alerts are listed in the repository's Security tab.
 - The ruleset is sent to GitHub only after the workflow has run once on `main`; before the first results, the rule blocks every pull request.
 - A pull request waits for two more jobs.
