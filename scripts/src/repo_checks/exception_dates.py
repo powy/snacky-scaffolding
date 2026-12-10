@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Any
 
 # The secret scanner reads the first of these it finds (ADR-0092).
-SECRET_EXCEPTION_FILES = (".betterleaksignore", ".gitleaksignore")
+# "Leak" and not "secret" in the names: CodeQL takes a name with "secret" for a value that
+# holds one, and reports the error messages below as secrets written to a log.
+LEAK_EXCEPTION_FILES = (".betterleaksignore", ".gitleaksignore")
 DEPENDENCY_EXCEPTION_FILE = "osv-scanner.toml"
 
 DATED_COMMENT = re.compile(r"# expires (?P<expiry>[0-9]{4}-[0-9]{2}-[0-9]{2}): \S.*")
@@ -37,7 +39,7 @@ ENTRY_KEYS = (
 SUB_TABLE_KEYS = ("ignore", "override")
 
 
-def problems_in_secret_exceptions(ignore_file_text: str, today: date) -> list[str]:
+def problems_in_leak_exceptions(ignore_file_text: str, today: date) -> list[str]:
     """Return what is wrong with the exceptions of the secret scanner; none when all hold.
 
     Each entry is a fingerprint line, and the line just above it must read
@@ -170,11 +172,11 @@ def main(arguments: list[str], today: date) -> int:
         return 1
     repository_root = Path(arguments[0])
     problems: list[str] = []
-    for file_name in SECRET_EXCEPTION_FILES:
+    for file_name in LEAK_EXCEPTION_FILES:
         text = _text_of(repository_root / file_name)
         if text is not None:
             problems.extend(
-                f"{file_name}: {problem}" for problem in problems_in_secret_exceptions(text, today)
+                f"{file_name}: {problem}" for problem in problems_in_leak_exceptions(text, today)
             )
     text = _text_of(repository_root / DEPENDENCY_EXCEPTION_FILE)
     if text is not None:

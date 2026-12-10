@@ -16,6 +16,9 @@ queue_rules:
       - label = queue
       - check-success = checks
       - check-success = pr-text
+      # GitHub's check on CodeQL's alerts: a pull request that fails it is not tested by
+      # the queue only to be refused at the merge. The ruleset is what blocks (ADR-0095).
+      - check-success = CodeQL
     # Asked again on the combined code. The draft's title is Mergify's own, so the text
     # check is not.
     merge_conditions:
