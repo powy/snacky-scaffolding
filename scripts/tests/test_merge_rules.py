@@ -17,6 +17,9 @@ from workflows import read_workflow, workflow_files
 
 # The checks a pull request needs before it can enter the queue or merge.
 REQUIRED_CHECKS = {"checks", "pr-text"}
+# GitHub's own check on CodeQL's alerts, not a job of a workflow. The queue waits for it so
+# that a pull request the code scanning ruleset would refuse is never queued (ADR-0095).
+CODE_SCANNING_CHECK = "CodeQL"
 # GitHub's identifiers of the two applications the rulesets name.
 GITHUB_ACTIONS_APPLICATION = 15368
 MERGIFY_APPLICATION = 10562
@@ -77,6 +80,7 @@ def test_a_pull_request_enters_the_queue_only_with_the_label_and_green_checks(
         "base=main",
         "label=queue",
         *(f"check-success={check}" for check in REQUIRED_CHECKS),
+        f"check-success={CODE_SCANNING_CHECK}",
     }
 
 
