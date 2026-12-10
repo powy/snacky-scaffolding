@@ -16,6 +16,9 @@ queue_rules:
       - label = queue
       - check-success = checks
       - check-success = pr-text
+      # GitHub's check on CodeQL's alerts: without it, a pull request with an alert is
+      # tested by the queue and then refused at the merge (ADR-0095).
+      - check-success = CodeQL
     # Asked again on the combined code. The draft's title is Mergify's own, so the text
     # check is not.
     merge_conditions:
