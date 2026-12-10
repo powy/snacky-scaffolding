@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Weekly dependency updates, each read by a person before it merges (ADR-0038).",
+    "A release is proposed three days after it is published; a security fix at once."
+  ],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "semanticCommits": "enabled",
+  "schedule": ["* 0-3 * * 1"],
+  "minimumReleaseAge": "3 days",
+  "automerge": false,
+  "osvVulnerabilityAlerts": true,
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": ["uv in mise.toml and uv_build in pyproject.toml are one release."],
+      "matchPackageNames": ["uv", "uv_build", "astral-sh/uv"],
+      "groupName": "uv"
+    }
+  ]
+}

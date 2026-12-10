@@ -10,7 +10,7 @@ from pathlib import Path
 
 # Every job the workflow may start. The workflow's own two jobs (the one that calls this
 # module, and the final check) always run and are not listed.
-ALL_JOBS = frozenset({"lint", "typecheck", "unit", "security"})
+ALL_JOBS = frozenset({"lint", "typecheck", "unit", "security", "renovate"})
 NO_JOBS: frozenset[str] = frozenset()
 # Whatever the path: a secret can sit in any file, and a newly published advisory
 # concerns every pull request (ADR-0078).
@@ -21,6 +21,9 @@ CHECKS_JOBS = frozenset({"lint", "typecheck", "unit"})
 CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
 # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
 WORKFLOW_JOBS = frozenset({"lint", "unit"})
+# Renovate's own validator reads it, and unit tests hold the project's choices (ADR-0038).
+RENOVATE_CONFIGURATION = "renovate.json"
+RENOVATE_JOBS = frozenset({"renovate", "unit"})
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
@@ -47,6 +50,8 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         return NO_JOBS
     if changed_path == CI_WORKFLOW:
         return ALL_JOBS
+    if changed_path == RENOVATE_CONFIGURATION:
+        return RENOVATE_JOBS
     if changed_path.startswith(".github/"):
         return WORKFLOW_JOBS
     if changed_path.startswith("scripts/") or changed_path in CHECKS_CONFIGURATION_FILES:
