@@ -10,13 +10,11 @@
   "minimumReleaseAge": "3 days",
   "automerge": false,
   "osvVulnerabilityAlerts": true,
-  "lockFileMaintenance": {
-    "enabled": true
-  },
+  "stopUpdatingLabel": "queue",
   "packageRules": [
     {
       "description": ["uv in mise.toml and uv_build in pyproject.toml are one release."],
-      "matchPackageNames": ["uv", "uv_build", "astral-sh/uv"],
+      "matchPackageNames": ["uv", "uv_build", "uv-build", "astral-sh/uv"],
       "groupName": "uv"
     }
   ]

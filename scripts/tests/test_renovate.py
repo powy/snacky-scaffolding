@@ -82,8 +82,23 @@ def test_actions_stay_pinned_by_commit(renovate_configuration: dict[str, Any]) -
     assert "helpers:pinGitHubActionDigests" in renovate_configuration["extends"]
 
 
-def test_indirect_dependencies_are_updated_too(renovate_configuration: dict[str, Any]) -> None:
-    assert renovate_configuration["lockFileMaintenance"] == {"enabled": True}
+def test_the_lockfile_is_never_refreshed_as_a_whole(
+    renovate_configuration: dict[str, Any],
+) -> None:
+    # A refresh lets the package manager take the newest release of every indirect
+    # dependency, without the waiting period.
+    assert every_value_of("lockFileMaintenance", renovate_configuration) == []
+    assert not [
+        preset for preset in renovate_configuration["extends"] if "maintainLockFiles" in preset
+    ]
+
+
+def test_renovate_leaves_a_pull_request_alone_once_it_is_sent_to_the_queue(
+    renovate_configuration: dict[str, Any],
+) -> None:
+    # The label stays after a push: the queue would merge the new commits unread
+    # (ADR-0093).
+    assert renovate_configuration["stopUpdatingLabel"] == "queue"
 
 
 def test_uv_and_its_build_backend_move_together(
