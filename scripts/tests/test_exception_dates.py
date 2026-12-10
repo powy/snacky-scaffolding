@@ -12,7 +12,7 @@ import pytest
 from repo_checks.exception_dates import (
     main,
     problems_in_dependency_exceptions,
-    problems_in_secret_exceptions,
+    problems_in_leak_exceptions,
 )
 
 TODAY = date(2026, 12, 9)
@@ -20,15 +20,15 @@ FINGERPRINT = "4f1c2d3e:docs/example.md:github-pat:12"
 
 
 def test_an_ignore_file_without_entry_passes() -> None:
-    assert problems_in_secret_exceptions("", TODAY) == []
-    assert problems_in_secret_exceptions("# Exceptions of the secret scanner.\n\n", TODAY) == []
+    assert problems_in_leak_exceptions("", TODAY) == []
+    assert problems_in_leak_exceptions("# Exceptions of the secret scanner.\n\n", TODAY) == []
 
 
 @pytest.mark.parametrize("expiry", ["2026-12-10", "2027-06-30"])
 def test_a_secret_exception_with_a_reason_and_a_date_to_come_passes(expiry: str) -> None:
     ignore_file = f"# expires {expiry}: a fake token in a test fixture\n{FINGERPRINT}\n"
 
-    assert problems_in_secret_exceptions(ignore_file, TODAY) == []
+    assert problems_in_leak_exceptions(ignore_file, TODAY) == []
 
 
 # The date is the first day the exception no longer holds: the dependency scanner stops
@@ -37,7 +37,7 @@ def test_a_secret_exception_with_a_reason_and_a_date_to_come_passes(expiry: str)
 def test_a_secret_exception_on_or_past_its_date_is_refused(expiry: str) -> None:
     ignore_file = f"# expires {expiry}: a fake token in a test fixture\n{FINGERPRINT}\n"
 
-    problems = problems_in_secret_exceptions(ignore_file, TODAY)
+    problems = problems_in_leak_exceptions(ignore_file, TODAY)
 
     assert len(problems) == 1
     assert FINGERPRINT in problems[0]
@@ -59,7 +59,7 @@ def test_a_secret_exception_on_or_past_its_date_is_refused(expiry: str) -> None:
     ],
 )
 def test_a_secret_exception_without_its_dated_comment_is_refused(ignore_file: str) -> None:
-    problems = problems_in_secret_exceptions(ignore_file, TODAY)
+    problems = problems_in_leak_exceptions(ignore_file, TODAY)
 
     assert len(problems) == 1
     assert "# expires YYYY-MM-DD: <reason>" in problems[0]
@@ -69,7 +69,7 @@ def test_each_secret_exception_needs_its_own_dated_comment() -> None:
     second_fingerprint = "docs/other.md:generic-api-key:3"
     ignore_file = f"# expires 2027-06-30: fake tokens\n{FINGERPRINT}\n{second_fingerprint}\n"
 
-    problems = problems_in_secret_exceptions(ignore_file, TODAY)
+    problems = problems_in_leak_exceptions(ignore_file, TODAY)
 
     assert len(problems) == 1
     assert second_fingerprint in problems[0]
