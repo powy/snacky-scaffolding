@@ -160,9 +160,29 @@ jobs:
         if: ${{ !cancelled() }}
         run: uv run --locked --no-dev --project scripts python -m repo_checks.exception_dates .
 
+  # Renovate runs outside the repository: a broken `renovate.json` would only show as
+  # updates that stop coming. Its own validator reads it here (ADR-0038).
+  renovate:
+    name: renovate
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'renovate') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate the configuration of Renovate
+        uses: docker://ghcr.io/renovatebot/renovate:45.17.0@sha256:c41c010c288036864f38539a119f333068bc4d015ac2329b5d1e09d7e17ecca8
+        with:
+          entrypoint: renovate-config-validator
+          args: --strict
+
   checks:
     name: checks
-    needs: [changes, lint, typecheck, unit, security]
+    needs: [changes, lint, typecheck, unit, security, renovate]
     # Without `always()`, GitHub skips this job when one it depends on fails or is
     # canceled, and a skipped required check counts as passed.
     if: ${{ always() }}

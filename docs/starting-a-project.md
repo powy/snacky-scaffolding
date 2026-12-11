@@ -23,6 +23,7 @@ It is not a decision record. The decision register (`docs/adr/`) describes how a
    - in the repository's settings, allow merge commits only, set the default merge message to the pull request's title and description, and delete branches at merge;
    - in the settings of Actions, require an approval before running workflows for all outside contributors;
    - install the Mergify application on the repository, and create the label `queue`;
+   - install the Renovate application (<https://github.com/apps/renovate>) on the repository: without it, `renovate.json` does nothing (ADR-0038);
    - send each ruleset of `main`: `gh api --method POST repos/<owner>/<repository>/rulesets --input .github/rulesets/<file>.json`. To change one later, edit the file, then send it with `--method PUT` to `repos/<owner>/<repository>/rulesets/<ruleset id>`;
    - send `main-code-scanning.json` last, once the CodeQL workflow has run on `main`: before the first results, the rule blocks every pull request (ADR-0095);
    - in the settings of code security, leave CodeQL's default setup off: while it is on, GitHub refuses the results of the workflow.
