@@ -23,7 +23,6 @@ Docker Compose now provides the development database, the disposable test databa
 
 ## Open points
 - Nothing has been seen on GitHub: the `services` job, and the `checks` aggregate with its new dependency, still have to run there.
-- `.env.example` was not committed with this change (see the blocked item of the session): the two unit tests that read it, and the one that compares it with the Compose file, fail until it exists. Its content is the list of variables with the defaults used in `infra/docker-compose.yml`.
 - On the machine where this was built, an untracked, locally excluded `pr-title.yml` workflow fails `zizmor` and two workflow tests; it is not part of the repository.
 
 ## How to check
@@ -37,6 +36,6 @@ To verify on GitHub: the `services` job passes in the pull request, and `checks`
 ## Verification
 - `mise run test:services`: 15 passed (about 60 s), covering healthy services, durability off on the test server and on in development, the application role refused a table and `SET ROLE app_owner`, the owner refused `SET ROLE postgres`, `CREATE ROLE` and `CREATE DATABASE`, a stranger role refused, the test administrator cloning and dropping a database but refused `CREATE ROLE`, a second copy beside the first, and both images present for `amd64` and `arm64`.
 - Seen failing: with the owner role created as a superuser, the three owner tests fail; the original script restores them.
-- `ruff check`, `ruff format --check` and `mypy`: clean. `test:unit`: 403 passed and 5 failed, of which 3 read the missing `.env.example` and 2 come from the untracked workflow above.
+- `ruff check`, `ruff format --check` and `mypy`: clean. `test:unit`: 406 passed, 2 failed, both from the untracked workflow above; `lint` reports only that file.
 - Red-test gate: the tests were written with the code against the real server, so no separate approval step was taken.
 - Review: not run.
