@@ -5,9 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings
+from app.core.config import Environment, Settings
 from app.main import create_app
 
 
@@ -28,6 +29,15 @@ def test_the_openapi_schema_lists_the_health_check(client: TestClient) -> None:
     schema = client.get("/openapi.json").json()
 
     assert schema["paths"]["/healthz"]["get"]["operationId"] == "get_liveness"
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_a_production_application_does_not_serve_its_documentation(path: str) -> None:
+    production_application = create_app(Settings(environment=Environment.PRODUCTION))
+
+    with TestClient(production_application) as production_client:
+        assert production_client.get(path).status_code == 404
+    assert "/healthz" in production_application.openapi()["paths"]
 
 
 def test_importing_the_application_needs_no_environment_and_no_database(

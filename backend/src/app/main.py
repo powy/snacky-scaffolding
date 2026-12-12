@@ -3,11 +3,19 @@
 from fastapi import FastAPI
 
 from app.core import health
-from app.core.config import Settings, load_settings
+from app.core.config import Environment, Settings, load_settings
 
 
 def create_app(settings: Settings) -> FastAPI:
-    application = FastAPI(title="Application API")
+    # The interactive pages and the schema route are not served in production: they would
+    # publish the map of the API. `app.openapi()` still works, which client generation uses.
+    is_production = settings.environment is Environment.PRODUCTION
+    application = FastAPI(
+        title="Application API",
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
+    )
     application.state.settings = settings
     application.include_router(health.router)
     return application
