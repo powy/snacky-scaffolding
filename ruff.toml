@@ -58,9 +58,6 @@ ignore = [
 # the `api.py` of each platform module (ADR-0047). The authentication package's public
 # modules join this list when the package is built.
 "!backend/src/app/platform/*/api.py" = ["D1"]
-# The helpers that wrap a banned call are the one place that makes it (ADR-0047, ADR-0084).
-"backend/src/app/core/clock.py" = ["TID251"]
-"backend/src/app/core/identifiers.py" = ["TID251"]
 
 [lint.flake8-bandit]
 # By default only `except:` and `except Exception:` count as silent; an error is never

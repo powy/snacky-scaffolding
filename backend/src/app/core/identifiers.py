@@ -10,4 +10,4 @@ def new_identifier() -> uuid.UUID:
 
 def new_random_identifier() -> uuid.UUID:
     """Return a version 4 identifier, for a table whose identifiers must not encode a time."""
-    return uuid.uuid4()
+    return uuid.uuid4()  # noqa: TID251

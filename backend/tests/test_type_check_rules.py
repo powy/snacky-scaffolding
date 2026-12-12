@@ -33,6 +33,14 @@ FAULTY_CODE = [
         id="a setting that does not exist, given to the constructor (pydantic plugin)",
     ),
     pytest.param(
+        "def describe(number: int) -> str:\n"
+        "    if isinstance(number, int):\n"
+        '        return "a number"\n'
+        '    return "something else"\n',
+        {"unreachable"},
+        id="unreachable code",
+    ),
+    pytest.param(
         'LIMIT: int = "three"  # type: ignore\n',
         {"ignore-without-code"},
         id="type error silenced without its code",

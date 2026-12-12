@@ -73,6 +73,11 @@ FAULTS = [
         id="httpx outside an adapter",
     ),
     pytest.param(
+        {"core/mail/__init__.py": "", "core/mail/client.py": "import httpx\n"},
+        {HTTPX},
+        id="httpx in a module that is not named adapter",
+    ),
+    pytest.param(
         {"features/items/service.py": "from httpx import Client\n"},
         {HTTPX},
         id="httpx names imported outside an adapter",
@@ -80,6 +85,8 @@ FAULTS = [
 ]
 
 ADAPTERS = {
+    # Without its `__init__.py`, the folder is not part of the package and is never analyzed.
+    "core/mail/__init__.py": "",
     "core/mail/adapter.py": "import httpx\n",
     "platform/payments/__init__.py": "",
     "platform/payments/adapter/__init__.py": "",

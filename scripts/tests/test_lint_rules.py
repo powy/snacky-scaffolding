@@ -329,12 +329,12 @@ def test_a_banned_alternative_is_reported_in_the_application(
     [
         pytest.param(
             CLOCK_HELPER_FILE,
-            "from datetime import UTC, datetime\n\nNOW = datetime.now(UTC)\n",
+            "from datetime import UTC, datetime\n\nNOW = datetime.now(UTC)  # noqa: TID251\n",
             id="the clock helper reads the clock",
         ),
         pytest.param(
             IDENTIFIER_HELPER_FILE,
-            "import uuid\n\nIDENTIFIER = uuid.uuid4()\n",
+            "import uuid\n\nIDENTIFIER = uuid.uuid4()  # noqa: TID251\n",
             id="the identifier helper makes version 4 identifiers",
         ),
         pytest.param(
@@ -353,6 +353,12 @@ def test_the_one_place_that_makes_a_banned_call_is_not_reported(
     repository_root: Path, file_path: str, source: str
 ) -> None:
     assert reported_rule_codes(repository_root, file_path, source) == set()
+
+
+def test_a_helper_is_exempt_at_its_line_only(repository_root: Path) -> None:
+    source = "import requests\n\nSESSION = requests.Session\n"
+
+    assert reported_rule_codes(repository_root, CLOCK_HELPER_FILE, source) == {"TID251"}
 
 
 def test_the_settings_module_is_not_exempt_from_the_ban_on_reading_the_environment(
