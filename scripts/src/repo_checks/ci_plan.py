@@ -28,7 +28,14 @@ RENOVATE_JOBS = frozenset({"renovate", "unit"})
 # ADR-0081), and unit tests read their files. The tests that start them live in `scripts/`.
 SERVICES_JOBS = frozenset({"services", "unit"})
 SERVICES_FILES = frozenset({".env.example"})
-SERVICES_TESTS = "scripts/tests/test_services.py"
+SERVICES_TESTS = frozenset(
+    {
+        "scripts/tests/test_services.py",
+        "scripts/tests/conftest.py",
+        "scripts/pyproject.toml",
+        "scripts/uv.lock",
+    }
+)
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
@@ -57,7 +64,7 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         return ALL_JOBS
     if changed_path == RENOVATE_CONFIGURATION:
         return RENOVATE_JOBS
-    if changed_path == SERVICES_TESTS:
+    if changed_path in SERVICES_TESTS:
         return SERVICES_JOBS | CHECKS_JOBS
     if changed_path.startswith("infra/") or changed_path in SERVICES_FILES:
         return SERVICES_JOBS

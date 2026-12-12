@@ -6,6 +6,7 @@ roles: it runs with `mise run test:services`, not with the unit tests.
 """
 
 import json
+import os
 import re
 import shutil
 import socket
@@ -43,8 +44,12 @@ def read_environment_example(repository_root: Path) -> dict[str, str]:
     return {name: value for name, value in pairs}
 
 
-def compose_defaults(compose_text: str) -> dict[str, str | None]:
-    return {match["name"]: match["default"] for match in VARIABLE.finditer(compose_text)}
+def compose_defaults(compose_text: str) -> dict[str, set[str | None]]:
+    """Every default each variable has in the file, since a variable may appear twice."""
+    defaults: dict[str, set[str | None]] = {}
+    for match in VARIABLE.finditer(compose_text):
+        defaults.setdefault(match["name"], set()).add(match["default"])
+    return defaults
 
 
 def test_compose_provides_the_three_services(compose: dict[str, Any]) -> None:
@@ -107,8 +112,9 @@ def test_the_defaults_of_the_compose_file_are_those_of_the_example_environment(
     # The Compose file must run without a `.env`; `.env.example` documents the same values.
     defaults = compose_defaults((repository_root / COMPOSE_FILE).read_text(encoding="utf-8"))
     example = read_environment_example(repository_root)
-    assert defaults.keys() == example.keys()
-    assert {name: default for name, default in defaults.items()} == example
+    # `.env.example` may later hold variables the Compose file does not read.
+    assert defaults.keys() <= example.keys()
+    assert {name: {example[name]} for name in defaults} == defaults
 
 
 def test_the_passwords_of_the_example_environment_are_not_secrets(
@@ -151,8 +157,6 @@ class Stack:
         }
 
     def compose(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-        import os
-
         return subprocess.run(
             [DOCKER, "compose", "-f", COMPOSE_FILE, *arguments],
             cwd=self.root,
@@ -166,10 +170,13 @@ class Stack:
     def psql(
         self, service: str, role: str, password: str, database: str, sql: str
     ) -> subprocess.CompletedProcess[str]:
-        """Run one statement as `role`, over TCP so the password is checked."""
+        """Run one statement as `role`, through the network so the password is checked.
+
+        The server trusts its own loopback address, so `127.0.0.1` would skip the password.
+        """
         return self.compose(
             "exec", "-T", "-e", f"PGPASSWORD={password}", service,
-            "psql", "-h", "127.0.0.1", "-U", role, "-d", database, "-At", "-c", sql,
+            "psql", "-h", service, "-U", role, "-d", database, "-At", "-c", sql,
             check=False,
         )  # fmt: skip
 
@@ -246,11 +253,24 @@ def test_the_owner_role_is_not_a_superuser(stack: Stack, statement: str) -> None
 
 
 @pytest.mark.services
+def test_a_wrong_password_is_refused(stack: Stack) -> None:
+    # The roles have the passwords of the configuration, and no other.
+    refused = stack.psql("postgres", "app_user", "wrong", "app", "SELECT 1")
+    assert refused.returncode != 0
+    assert "password authentication failed" in refused.stderr
+
+
+@pytest.mark.services
 def test_nobody_else_connects_to_the_database(stack: Stack) -> None:
     # `PUBLIC` holds no right on the database: a role the script did not name is refused.
-    stack.psql("postgres", *OWNER, "postgres", "CREATE ROLE stranger LOGIN PASSWORD 'x'")
+    stack.compose(
+        "exec", "-T", "postgres", "sh", "-c",
+        "psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" "
+        "-c \"CREATE ROLE stranger LOGIN PASSWORD 'x'\"",
+    )  # fmt: skip
     refused = stack.psql("postgres", "stranger", "x", "app", "SELECT 1")
     assert refused.returncode != 0
+    assert "permission denied for database" in refused.stderr
 
 
 @pytest.mark.services

@@ -38,8 +38,6 @@ def test_a_change_to_documents_needs_the_security_job_only(changed_paths: list[s
     [
         "scripts/src/repo_checks/commit_message.py",
         "scripts/tests/test_commit_message.py",
-        "scripts/pyproject.toml",
-        "scripts/uv.lock",
         "scripts/.python-version",
         "ruff.toml",
         "lefthook.yml",
@@ -92,8 +90,19 @@ def test_a_change_to_the_local_services_needs_the_services_job(changed_path: str
     assert jobs_for_changed_paths([changed_path]) == {"services", "unit", "security"}
 
 
-def test_a_change_to_the_tests_of_the_services_needs_them_run_and_checked() -> None:
-    assert jobs_for_changed_paths(["scripts/tests/test_services.py"]) == {
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "scripts/tests/test_services.py",
+        "scripts/tests/conftest.py",
+        "scripts/pyproject.toml",
+        "scripts/uv.lock",
+    ],
+)
+def test_a_change_to_the_tests_of_the_services_needs_them_run_and_checked(
+    changed_path: str,
+) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {
         "services",
         "lint",
         "typecheck",

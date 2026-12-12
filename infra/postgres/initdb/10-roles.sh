@@ -15,8 +15,6 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'S
 \getenv owner_password DB_OWNER_PASSWORD
 \getenv app DB_APP_USER
 \getenv app_password DB_APP_PASSWORD
-\getenv test_admin DB_TEST_ADMIN_USER
-\getenv test_admin_password DB_TEST_ADMIN_PASSWORD
 
 SELECT format(
   'CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
