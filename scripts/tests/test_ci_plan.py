@@ -79,6 +79,29 @@ def test_a_path_no_rule_knows_needs_every_job(changed_path: str) -> None:
     assert jobs_for_changed_paths([changed_path]) == ALL_JOBS
 
 
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "infra/docker-compose.yml",
+        "infra/postgres/initdb/10-roles.sh",
+        ".env.example",
+    ],
+)
+def test_a_change_to_the_local_services_needs_the_services_job(changed_path: str) -> None:
+    # The services job starts them; unit tests read their files (ADR-0032, ADR-0081).
+    assert jobs_for_changed_paths([changed_path]) == {"services", "unit", "security"}
+
+
+def test_a_change_to_the_tests_of_the_services_needs_them_run_and_checked() -> None:
+    assert jobs_for_changed_paths(["scripts/tests/test_services.py"]) == {
+        "services",
+        "lint",
+        "typecheck",
+        "unit",
+        "security",
+    }
+
+
 def test_the_jobs_of_every_changed_path_are_added_up() -> None:
     changed_paths = ["docs/glossary.md", ".github/workflows/pr-checks.yml", "ruff.toml"]
 
